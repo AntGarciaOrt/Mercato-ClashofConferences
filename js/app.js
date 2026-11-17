@@ -9,6 +9,13 @@
   var LABEL = {};
   STATUSES.forEach(function (s) { LABEL[s[0]] = s[1]; });
   var ACCENTS = ['#9fb3c8', '#c58a4a', '#ffab91', '#7fbf5a', '#2ec4c9', '#b98a6a', '#a8d08d', '#ff6ef0', '#e9eef3', '#ff8f8f', '#2fd24a'];
+  var ROLES = [
+    ['TOP', 'top.webp'],
+    ['JG', 'jg.webp'],
+    ['MID', 'mid.webp'],
+    ['ADC', 'adc.webp'],
+    ['SUPPORT', 'sup.webp']
+  ];
 
   var MAX_SLOTS = 9;                       // tope de jugadores por equipo
   var LS_KEY = 'mercato.datos.v1';
@@ -229,6 +236,7 @@
     dirty = false;
     writeLocal();
     render();
+    refreshLogoAccents();
     setFState('linked');
   }
 
@@ -352,6 +360,7 @@
       teams = list;
       render();
       scheduleSave();
+      refreshLogoAccents();
       toast('Datos importados.');
     });
   }
@@ -406,18 +415,103 @@
   }
 
   /* ---------- logo: se reduce a 160 px y se guarda dentro del JSON ---------- */
+  function dominantAccent(canvas) {
+    var ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('canvas');
+    var pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    var all = Object.create(null), chromatic = Object.create(null), neutral = Object.create(null);
+    function addColor(target, r, g, b) {
+      var key = (r >> 4) + ',' + (g >> 4) + ',' + (b >> 4);
+      var bin = target[key] || (target[key] = { count: 0, r: 0, g: 0, b: 0 });
+      bin.count++;
+      bin.r += r;
+      bin.g += g;
+      bin.b += b;
+    }
+    for (var i = 0; i < pixels.length; i += 4) {
+      var alpha = pixels[i + 3];
+      if (alpha < 128) continue;
+      var r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+      var max = Math.max(r, g, b), min = Math.min(r, g, b), light = (max + min) / 2;
+      addColor(all, r, g, b);
+      if (max - min >= 24 && light > 28 && light < 245) addColor(chromatic, r, g, b);
+      else if (light > 35 && light < 235) addColor(neutral, r, g, b);
+    }
+    var bins = Object.keys(chromatic).length ? chromatic :
+      (Object.keys(neutral).length ? neutral : all);
+    var keys = Object.keys(bins);
+    if (!keys.length) return null;
+    var dominant = bins[keys[0]];
+    keys.forEach(function (key) { if (bins[key].count > dominant.count) dominant = bins[key]; });
+    function hex(value) { return Math.round(value / dominant.count).toString(16).padStart(2, '0'); }
+    return '#' + hex(dominant.r) + hex(dominant.g) + hex(dominant.b);
+  }
+  function accentFromLogo(dataUrl) {
+    return new Promise(function (res, rej) {
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var c = document.createElement('canvas');
+          c.width = c.height = 40;
+          var ctx = c.getContext('2d');
+          if (!ctx) throw new Error('canvas');
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          res(dominantAccent(c));
+        } catch (e) { rej(e); }
+      };
+      img.onerror = function () { rej(new Error('img')); };
+      img.src = dataUrl;
+    });
+  }
+  function refreshLogoAccents() {
+    var images = teams.filter(function (t) { return !!t.logo; }).map(function (t) {
+      return { id: t.id, logo: t.logo };
+    });
+    if (!images.length) return;
+    Promise.all(images.map(function (entry) {
+      return accentFromLogo(entry.logo).then(function (accent) {
+        return { id: entry.id, logo: entry.logo, accent: accent };
+      }, function () {
+        return { id: entry.id, logo: entry.logo, failed: true };
+      });
+    })).then(function (results) {
+      var changed = false, failed = false;
+      results.forEach(function (result) {
+        var team = teams.find(function (t) { return t.id === result.id && t.logo === result.logo; });
+        if (!team) return;
+        if (result.failed) { failed = true; return; }
+        if (result.accent && team.accent !== result.accent) {
+          team.accent = result.accent;
+          changed = true;
+        }
+      });
+      if (changed) {
+        render();
+        scheduleSave();
+      }
+      if (failed) toast('No se pudo calcular el color de uno o más escudos.');
+    });
+  }
   function toLogoDataUrl(file) {
     return new Promise(function (res, rej) {
       var url = URL.createObjectURL(file);
       var img = new Image();
       img.onload = function () {
-        var S = 160, c = document.createElement('canvas');
-        c.width = c.height = S;
-        var iw = img.naturalWidth || S, ih = img.naturalHeight || S;
-        var r = Math.min(S / iw, S / ih), w = iw * r, h = ih * r;
-        c.getContext('2d').drawImage(img, (S - w) / 2, (S - h) / 2, w, h);
-        URL.revokeObjectURL(url);
-        res(c.toDataURL('image/png'));
+        try {
+          var S = 160, c = document.createElement('canvas');
+          c.width = c.height = S;
+          var iw = img.naturalWidth || S, ih = img.naturalHeight || S;
+          var r = Math.min(S / iw, S / ih), w = iw * r, h = ih * r;
+          var ctx = c.getContext('2d');
+          if (!ctx) throw new Error('canvas');
+          ctx.drawImage(img, (S - w) / 2, (S - h) / 2, w, h);
+          var result = { dataUrl: c.toDataURL('image/png'), accent: dominantAccent(c) };
+          URL.revokeObjectURL(url);
+          res(result);
+        } catch (e) {
+          URL.revokeObjectURL(url);
+          rej(e);
+        }
       };
       img.onerror = function () { URL.revokeObjectURL(url); rej(new Error('img')); };
       img.src = url;
@@ -427,8 +521,11 @@
     var id = logoTarget;
     logoTarget = null;
     if (!file || !id) return;
-    toLogoDataUrl(file).then(function (dataUrl) {
-      mutate(id, function (t) { t.logo = dataUrl; });
+    toLogoDataUrl(file).then(function (result) {
+      mutate(id, function (t) {
+        t.logo = result.dataUrl;
+        if (result.accent) t.accent = result.accent;
+      });
     }).catch(function () { toast('No se pudo leer esa imagen. Prueba con un PNG o JPG.'); });
   }
 
@@ -453,12 +550,21 @@
   /* ---------- pintado ---------- */
   function monogram(name) { return String(name).replace(/[^A-Za-z0-9ÁÉÍÓÚÑáéíóúñ]/g, '').slice(0, 2) || '?'; }
 
+  function roleTag(i) {
+    if (i < ROLES.length) {
+      var role = ROLES[i];
+      return el('span', { class: 'role-tag', title: role[0] },
+        el('img', { class: 'role-icon', src: 'media/roles/' + role[1], alt: role[0] }));
+    }
+    return el('span', { class: 'role-tag sub', title: 'Suplente' }, 'SUB');
+  }
+
   function row(t, i, names) {
     var s = t.slots[i], name = s.n.trim();
     var st = name ? (SKEYS.indexOf(s.s) >= 0 ? s.s : DEFAULT_S) : '';
     var k = norm(name);
     var li = el('li', { class: 'row' + (name ? '' : ' empty'), 'data-k': k, 'data-s': st });
-    li.append(el('span', { class: 'dot', 'aria-hidden': 'true' }));
+    li.append(roleTag(i));
     li.append(el('button', {
       class: 'pname', type: 'button', title: 'Editar jugador',
       onclick: function (ev) { editText(ev.currentTarget, name, 24, function (v) { setName(t.id, i, v); }); }
@@ -629,5 +735,6 @@
   }
   render();
   updateSaveUI();
+  refreshLogoAccents();
   attach();
 })();

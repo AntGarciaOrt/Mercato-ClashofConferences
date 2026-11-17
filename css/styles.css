@@ -1,4 +1,3 @@
-/* Base (en el artefacto lo aplicaba la plantilla de publicación) */
 html { color-scheme: dark; }
 body { margin: 0; }
 img { max-width: 100%; }
@@ -35,7 +34,7 @@ body {
   font-family: var(--body);
   font-size: 14px;
   line-height: 1.4;
-  padding-block: 28px 72px;
+  padding-block: 0 72px;
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
 }
@@ -44,7 +43,7 @@ button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :where(button, input):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
-.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; padding: 18px 22px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; width: 100vw; margin-left: calc(50% - 50vw); padding: 18px 22px; background: #20262d; border: 1px solid #343c45; border-radius: 0; }
 .top-brand { display: flex; flex: 1 1 320px; align-items: center; gap: 16px; min-width: 0; }
 .top-logo { width: 76px; height: 76px; flex: none; object-fit: contain; }
 .top-copy { min-width: 0; }
@@ -77,9 +76,9 @@ h1 { margin: 0; font-family: var(--display); font-weight: 700; font-size: 44px; 
 
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; transition: opacity .2s; min-width: 0; }
 .card.dim { opacity: .35; }
-.chead { position: relative; display: flex; align-items: flex-start; gap: 12px; padding: 14px 14px 40px; background: var(--surface-2); background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 24%, var(--surface)) 0%, var(--surface) 72%); border-bottom: 1px solid var(--line); }
-.logo { position: relative; width: 46px; height: 46px; flex: none; display: grid; place-items: center; overflow: hidden; padding: 0; border-radius: 10px; background: color-mix(in srgb, var(--accent) 20%, #0a0d11); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); color: var(--accent); }
-.logo .mono { font-family: var(--display); font-weight: 700; font-size: 19px; letter-spacing: .02em; text-transform: uppercase; }
+.chead { position: relative; display: flex; align-items: flex-start; gap: 12px; padding: 14px 14px 40px; background: var(--surface-2); background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 38%, var(--surface)) 0%, color-mix(in srgb, var(--accent) 18%, var(--surface)) 100%); border-bottom: 1px solid var(--line); }
+.logo { position: relative; width: 62px; height: 62px; flex: none; display: grid; place-items: center; overflow: hidden; padding: 0; border-radius: 10px; background: color-mix(in srgb, var(--accent) 20%, #0a0d11); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); color: var(--accent); }
+.logo .mono { font-family: var(--display); font-weight: 700; font-size: 24px; letter-spacing: .02em; text-transform: uppercase; }
 .logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 5px; background: #0e1216; }
 .logo .up { position: absolute; right: 2px; bottom: 2px; width: 16px; height: 16px; display: grid; place-items: center; border-radius: 50%; background: rgba(10,13,17,.88); color: var(--fg); opacity: 0; transition: opacity .15s; }
 button.logo:hover .up, button.logo:focus-visible .up, button.logo.nologo .up { opacity: 1; }
@@ -113,7 +112,9 @@ button.logo:hover .up, button.logo:focus-visible .up, button.logo.nologo .up { o
 .row.hl { background: color-mix(in srgb, var(--focus) 13%, transparent); }
 .row.hit { background: color-mix(in srgb, var(--sc, var(--focus)) 15%, transparent); }
 .row.dim { opacity: .28; }
-.row.empty .dot { background: transparent; border: 1px dashed #34404a; }
+.role-tag { display: inline-flex; align-items: center; justify-content: center; width: 34px; flex: none; color: var(--accent); font-size: 10px; font-weight: 700; letter-spacing: .04em; }
+.role-icon { width: 24px; height: 24px; flex: none; object-fit: contain; }
+.role-tag.sub { color: var(--muted); }
 .pname { flex: 1; min-width: 0; padding: 0; background: none; border: 0; text-align: left; font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: text; }
 .row.empty .pname { color: #5d6975; font-weight: 400; }
 .dupe { flex: none; padding: 1px 6px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }

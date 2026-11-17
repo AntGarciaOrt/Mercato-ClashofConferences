@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Servidor local para Mercato de fichajes.
 
-Sirve index.html, styles.css y app.js y guarda los datos en json/mercato.json (carpeta json,
-junto a este archivo) cada vez que cambias algo. Solo usa la biblioteca estándar de Python.
+Sirve la página, los recursos de css/, js/ y media/, y guarda los datos en
+json/mercato.json (carpeta json, junto a este archivo) cada vez que cambias algo.
+Solo usa la biblioteca estándar de Python.
 
 Uso:  python servidor.py        (o python3 servidor.py)
       python servidor.py 8080   (otro puerto)
@@ -21,7 +22,26 @@ FILES = {
     '/index.html': ('index.html', 'text/html; charset=utf-8'),
     '/css/styles.css': (os.path.join('css', 'styles.css'), 'text/css; charset=utf-8'),
     '/js/app.js': (os.path.join('js', 'app.js'), 'text/javascript; charset=utf-8'),
-    '/multimedia/coc.png': (os.path.join('multimedia', 'coc.png'), 'image/png'),
+    '/media/coc.webp': (os.path.join('media', 'coc.webp'), 'image/webp'),
+    '/media/roles/top.webp': (os.path.join('media', 'roles', 'top.webp'), 'image/webp'),
+    '/media/roles/jg.webp': (os.path.join('media', 'roles', 'jg.webp'), 'image/webp'),
+    '/media/roles/mid.webp': (os.path.join('media', 'roles', 'mid.webp'), 'image/webp'),
+    '/media/roles/adc.webp': (os.path.join('media', 'roles', 'adc.webp'), 'image/webp'),
+    '/media/roles/sup.webp': (os.path.join('media', 'roles', 'sup.webp'), 'image/webp'),
+    '/media/teams/br.webp': (os.path.join('media', 'teams', 'br.webp'), 'image/webp'),
+    '/media/teams/cpg.webp': (os.path.join('media', 'teams', 'cpg.webp'), 'image/webp'),
+    '/media/teams/ery.webp': (os.path.join('media', 'teams', 'ery.webp'), 'image/webp'),
+    '/media/teams/gaj.webp': (os.path.join('media', 'teams', 'gaj.webp'), 'image/webp'),
+    '/media/teams/kpt.webp': (os.path.join('media', 'teams', 'kpt.webp'), 'image/webp'),
+    '/media/teams/mau.webp': (os.path.join('media', 'teams', 'mau.webp'), 'image/webp'),
+    '/media/teams/ngly.webp': (os.path.join('media', 'teams', 'ngly.webp'), 'image/webp'),
+    '/media/teams/nu.webp': (os.path.join('media', 'teams', 'nu.webp'), 'image/webp'),
+    '/media/teams/psp.webp': (os.path.join('media', 'teams', 'psp.webp'), 'image/webp'),
+    '/media/teams/qsq.webp': (os.path.join('media', 'teams', 'qsq.webp'), 'image/webp'),
+    '/media/teams/tm.webp': (os.path.join('media', 'teams', 'tm.webp'), 'image/webp'),
+    '/media/teams/tmp.webp': (os.path.join('media', 'teams', 'tmp.webp'), 'image/webp'),
+    '/media/teams/fkt.webp': (os.path.join('media', 'teams', 'fkt.webp'), 'image/webp'),
+    '/media/teams/FNX.webp': (os.path.join('media', 'teams', 'FNX.webp'), 'image/webp'),
 }
 
 
