@@ -528,7 +528,8 @@
             if (v && v !== t.name) mutate(t.id, function (x) { x.name = v; }); else render();
           });
         }
-      }, t.name), coachRow),
+      }, t.name)),
+      coachRow,
       del);
     c.append(head);
 

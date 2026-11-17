@@ -77,7 +77,7 @@ h1 { margin: 0; font-family: var(--display); font-weight: 700; font-size: 44px; 
 
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; transition: opacity .2s; min-width: 0; }
 .card.dim { opacity: .35; }
-.chead { display: flex; align-items: center; gap: 12px; padding: 14px; background: var(--surface-2); background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 24%, var(--surface)) 0%, var(--surface) 72%); border-bottom: 1px solid var(--line); }
+.chead { position: relative; display: flex; align-items: flex-start; gap: 12px; padding: 14px 14px 40px; background: var(--surface-2); background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 24%, var(--surface)) 0%, var(--surface) 72%); border-bottom: 1px solid var(--line); }
 .logo { position: relative; width: 46px; height: 46px; flex: none; display: grid; place-items: center; overflow: hidden; padding: 0; border-radius: 10px; background: color-mix(in srgb, var(--accent) 20%, #0a0d11); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); color: var(--accent); }
 .logo .mono { font-family: var(--display); font-weight: 700; font-size: 19px; letter-spacing: .02em; text-transform: uppercase; }
 .logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 5px; background: #0e1216; }
@@ -85,16 +85,16 @@ h1 { margin: 0; font-family: var(--display); font-weight: 700; font-size: 44px; 
 button.logo:hover .up, button.logo:focus-visible .up, button.logo.nologo .up { opacity: 1; }
 .card.busy .logo { opacity: .5; }
 
-.tname { flex: 1; min-width: 0; padding: 2px 0; background: none; border: 0; text-align: left; font-family: var(--display); font-weight: 700; font-size: 24px; line-height: 1.05; letter-spacing: .02em; text-transform: uppercase; overflow-wrap: anywhere; cursor: text; }
+.tname { flex: 1; min-width: 0; padding: 2px 0; background: none; border: 0; text-align: left; font-family: var(--display); font-weight: 700; font-size: 24px; line-height: 1.05; letter-spacing: .02em; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: text; }
 .tinfo { flex: 1; min-width: 0; display: grid; justify-items: start; gap: 4px; }
 .tinfo .tname { max-width: 100%; }
 .tinfo .inline-input { justify-self: stretch; }
-.coachrow { display: flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; }
+.coachrow { position: absolute; right: 14px; bottom: 8px; display: flex; align-items: center; justify-content: flex-end; gap: 6px; max-width: calc(100% - 28px); min-width: 0; }
 .coachrow .inline-input { flex: 0 1 160px; width: auto; }
 .cstate { position: relative; flex: none; display: inline-grid; place-items: center; width: 24px; height: 22px; border-radius: 999px; background: color-mix(in srgb, var(--sc) 15%, transparent); color: var(--st); }
 .cstate select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
 .cstate:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
-.coach { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 2px 10px 2px 7px; background: rgba(10,13,17,.45); border: 1px solid var(--line); border-radius: 999px; color: var(--fg); font-size: 12px; line-height: 1.4; text-align: left; transition: border-color .15s, color .15s; }
+.coach { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; padding: 2px 10px 2px 7px; background: rgba(10,13,17,.45); border: 1px solid var(--line); border-radius: 999px; color: var(--fg); font-size: 12px; line-height: 1.4; text-align: left; transition: border-color .15s, color .15s; }
 .coach svg { color: var(--accent); flex: none; }
 .coach span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .coach:hover { border-color: #34404a; }
