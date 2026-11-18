@@ -1,13 +1,12 @@
 (function () {
-  var STATUSES = [
-    ['fichado', 'Fichado'], ['confirmado', 'Confirmado'], ['muy', 'Muy probable'], ['probable', 'Probable'],
-    ['poco', 'Poco probable'], ['nohay', 'No hay info'], ['fuera', 'Se queda fuera'], ['rumor', 'Rumor'],
-    ['noclaro', 'No lo tiene claro']
+  var STATUS = [
+    ['confirmado', 'Confirmado'], ['muy', 'Muy probable'], ['probable', 'Probable'],
+    ['poco', 'Poco probable'], ['nohay', 'No hay info'], ['fuera', 'Se queda fuera'], ['rumor', 'Rumor']
   ];
-  var DEFAULT_S = 'nohay';                 // estado de todo jugador al que no se le ha puesto otro
-  var SKEYS = STATUSES.map(function (s) { return s[0]; });
+  var DEFAULT_S = 'nohay';
+  var SKEYS = STATUS.map(function (s) { return s[0]; });
   var LABEL = {};
-  STATUSES.forEach(function (s) { LABEL[s[0]] = s[1]; });
+  STATUS.forEach(function (s) { LABEL[s[0]] = s[1]; });
   var ACCENTS = ['#9fb3c8', '#c58a4a', '#ffab91', '#7fbf5a', '#2ec4c9', '#b98a6a', '#a8d08d', '#ff6ef0', '#e9eef3', '#ff8f8f', '#2fd24a'];
   var ROLES = [
     ['TOP', 'top.webp'],
@@ -17,11 +16,12 @@
     ['SUPPORT', 'sup.webp']
   ];
 
-  var MAX_SLOTS = 9;                       // tope de jugadores por equipo
+  var MAX_SLOTS = 9;
   var LS_KEY = 'mercato.datos.v1';
   var FS_OK = typeof window.showOpenFilePicker === 'function';
   var HTTP = /^https?:$/.test(location.protocol);
   var smode = false;                       // true cuando la página la sirve servidor.py (guardado automático)
+  var fileTargetActive = false;
 
   var teams = [], q = '', sf = '', logoTarget = null, hlKey = '';
   var dirty = false;                       // hay cambios que aún no están en el archivo
@@ -32,6 +32,10 @@
 
   function $(id) { return document.getElementById(id); }
   function norm(s) { return String(s || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+  function cleanStatus(status) {
+    if (status === 'fichado') return 'confirmado';
+    return SKEYS.indexOf(status) >= 0 ? status : DEFAULT_S;
+  }
 
   function el(tag, attrs) {
     var n = document.createElement(tag);
@@ -81,7 +85,7 @@
       seen[id] = true;
       var logo = typeof x.logo === 'string' && x.logo.length < 700000 && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+\/=]+$/.test(x.logo) ? x.logo : '';
       var coach = String(x.coach || '').slice(0, 24), cst = String(x.coachStatus || '');
-      if (!coach.trim()) cst = ''; else if (SKEYS.indexOf(cst) < 0) cst = DEFAULT_S;
+      if (!coach.trim()) cst = ''; else cst = cleanStatus(cst);
       return {
         id: id,
         name: String(x.name || '').slice(0, 24) || '—',
@@ -92,7 +96,7 @@
         coachStatus: cst,
         slots: Array.isArray(x.slots) ? x.slots.slice(0, 16).map(function (s) {
           var nm = String((s && s.n) || '').slice(0, 40), st = String((s && s.s) || '');
-          if (!nm.trim()) st = ''; else if (SKEYS.indexOf(st) < 0) st = DEFAULT_S;   // antes existía "Sin estado": ahora es "No hay info"
+          if (!nm.trim()) st = ''; else st = cleanStatus(st);   // antes existía "Sin estado": ahora es "No hay info"
           return { n: nm, s: st };
         }) : []
       };
@@ -159,7 +163,7 @@
   function updateSaveUI() {
     var name = handle && handle.name ? handle.name : 'mercato.json';
     var k = '', t = '', b = '', c = false;
-    if (smode) {
+    if (smode && !fileTargetActive) {
       if (fstate === 'error') { k = 'err'; t = fmsg || 'No se pudo guardar en mercato.json.'; }
       else if (fstate === 'syncing') { k = 'warn'; t = 'Cargando mercato.json…'; }
       else { k = dirty ? 'warn' : 'ok'; t = dirty ? 'Guardando en mercato.json…' : 'Guardado automáticamente en mercato.json'; }
@@ -186,7 +190,7 @@
 
   // Escribe el JSON en el destino activo: servidor.py o archivo vinculado.
   function writeTarget(snapshot) {
-    if (smode) {
+    if (smode && !fileTargetActive) {
       return fetch('api/data', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: snapshot })
         .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); });
     }
@@ -201,11 +205,11 @@
       return writeTarget(snapshot);
     }).then(function () {
       if (serialize() === snapshot) { dirty = false; writeLocal(); }
-      if (smode && fstate === 'error') toast('Guardado de nuevo en mercato.json.');
+      if (smode && !fileTargetActive && fstate === 'error') toast('Guardado de nuevo en mercato.json.');
       fstate = 'linked';
       updateSaveUI();
     }, function () {
-      if (smode) {
+      if (smode && !fileTargetActive) {
         var first = fstate !== 'error';
         setFState('error', 'No se pudo guardar en mercato.json. ¿Sigue abierto servidor.py? Reintentando cada pocos segundos…');
         if (first) toast('No se pudo guardar. Comprueba que servidor.py sigue en marcha.');
@@ -220,7 +224,7 @@
   }
   function flush() {
     saveTimer = null;
-    if (smode || (handle && fstate === 'linked')) return writeFile();
+    if ((smode && !fileTargetActive) || (handle && fstate === 'linked')) return writeFile();
     return Promise.resolve();
   }
   function scheduleSave() {
@@ -264,10 +268,11 @@
 
   // Modo servidor: el archivo es la fuente de verdad y se guarda solo.
   function syncWithServerText(text) {
+    if (fileTargetActive) return;
     var remote = null;
     if (text.trim()) {
       try { remote = parseData(text); }
-      catch (e) { setFState('error', 'El mercato.json del servidor no es un JSON válido (se guarda copia .bak al sobrescribir).'); return; }
+      catch (e) { setFState('error', 'El mercato.json del servidor no es un JSON válido.'); return; }
     }
     if (remote === null) { fstate = 'linked'; return writeFile(); }
     if (JSON.stringify(remote) === JSON.stringify(teams)) { dirty = false; writeLocal(); fstate = 'linked'; updateSaveUI(); return; }
@@ -278,17 +283,26 @@
     takeRemote(remote);
   }
 
-  function attach() {
-    if (!HTTP) return attachFile();
+  function attachServer() {
     return fetch('api/data', { cache: 'no-store' }).then(function (r) {
+      if (fileTargetActive) return;
       if (!r.ok) throw new Error('sin servidor');
       smode = true;
       fstate = 'linked';
       return r.text().then(syncWithServerText);
     }).catch(function (e) {
+      if (fileTargetActive) return;
       if (smode) { setFState('error', 'No se pudo leer mercato.json del servidor.'); return; }
       return attachFile();
     });
+  }
+  function attach() {
+    if (!HTTP) return attachFile();
+    return idbGet('target').then(function (target) {
+      if (target !== 'file') return attachServer();
+      fileTargetActive = true;
+      return attachFile();
+    }, attachServer);
   }
 
   function attachFile() {
@@ -357,11 +371,56 @@
       try { list = parseData(text); }
       catch (e) { toast('Ese archivo no es un JSON de mercato válido.'); return; }
       if (!window.confirm('Se van a reemplazar los equipos actuales por los de ' + file.name + '. ¿Continuar?')) return;
+      fileTargetActive = true;
+      smode = false;
+      fstate = 'unsupported';
       teams = list;
       render();
       scheduleSave();
       refreshLogoAccents();
-      toast('Datos importados.');
+      toast('Datos importados. Este navegador no puede guardar en el JSON original; usa Exportar JSON.');
+    });
+  }
+  function chooseImportJson() {
+    if (!FS_OK) {
+      $('importfile').click();
+      return;
+    }
+    window.showOpenFilePicker({
+      multiple: false,
+      types: [{ description: 'Datos del mercato (JSON)', accept: { 'application/json': ['.json'] } }]
+    }).then(function (handles) {
+      var importedHandle = handles[0];
+      return importedHandle.requestPermission({ mode: 'readwrite' }).then(function (permission) {
+        if (permission !== 'granted') {
+          toast('No se importó el archivo: hace falta permiso de escritura para guardar los cambios en él.');
+          return;
+        }
+        return importedHandle.getFile().then(function (file) { return file.text(); }).then(function (text) {
+          var list;
+          try { list = parseData(text); }
+          catch (e) { toast('Ese archivo no es un JSON de mercato válido.'); return; }
+          if (!window.confirm('Se reemplazarán los equipos actuales por los de ' + importedHandle.name + '. Los cambios se guardarán en ese archivo. ¿Continuar?')) return;
+          handle = importedHandle;
+          fileTargetActive = true;
+          smode = false;
+          fstate = 'linked';
+          clearTimeout(retryTimer);
+          teams = list;
+          render();
+          scheduleSave();
+          refreshLogoAccents();
+          idbSet('file', importedHandle).then(function () {
+            return idbSet('target', 'file');
+          }).catch(function () {
+            toast('Datos importados, pero no se pudo recordar el archivo para la próxima sesión.');
+          });
+          toast('Datos importados. Se guardarán en ' + importedHandle.name + '.');
+        });
+      });
+    }).catch(function (e) {
+      if (e && e.name === 'AbortError') return;
+      toast('No se pudo abrir el JSON importado o dar permiso para escribir en él.');
     });
   }
 
@@ -572,7 +631,7 @@
     if (name && names[k] > 1) li.append(el('span', { class: 'dupe', title: 'Aparece ' + names[k] + ' veces en el mercato' }, '×' + names[k]));
     if (name) {
       var sel = el('select', { 'aria-label': 'Estado de ' + name, onchange: function (ev) { setStatus(t.id, i, ev.target.value); } });
-      STATUSES.forEach(function (o) { sel.append(el('option', { value: o[0], selected: o[0] === st }, o[1])); });
+      STATUS.forEach(function (o) { sel.append(el('option', { value: o[0], selected: o[0] === st }, o[1])); });
       li.append(el('label', { class: 'pill' }, el('span', null, LABEL[st]), sel));
     }
     return li;
@@ -622,7 +681,7 @@
     if (t.coach) {
       var cst = SKEYS.indexOf(t.coachStatus) >= 0 ? t.coachStatus : DEFAULT_S;
       var csel = el('select', { 'aria-label': 'Estado del coach ' + t.coach, onchange: function (ev) { setCoachStatus(t.id, ev.target.value); } });
-      STATUSES.forEach(function (o) { csel.append(el('option', { value: o[0], selected: o[0] === cst }, o[1])); });
+      STATUS.forEach(function (o) { csel.append(el('option', { value: o[0], selected: o[0] === cst }, o[1])); });
       coachRow.append(el('label', { class: 'cstate', 'data-s': cst, title: 'Estado del coach: ' + LABEL[cst] }, icon(ICON_DOT, 10), csel));
     }
 
@@ -660,17 +719,17 @@
         players++;
         var st = SKEYS.indexOf(s.s) >= 0 ? s.s : DEFAULT_S;
         counts[st]++;
-        if (st === 'confirmado' || st === 'fichado') done++;
+        if (st === 'confirmado') done++;
         var k = norm(n);
         names[k] = (names[k] || 0) + 1;
       });
     });
 
-    $('stats').textContent = teams.length + ' equipos · ' + players + ' jugadores · ' + done + ' confirmados o fichados';
+    $('stats').textContent = teams.length + ' equipos · ' + players + ' jugadores · ' + done + ' confirmados';
 
     var chips = $('chips');
     chips.textContent = '';
-    STATUSES.forEach(function (o) {
+    STATUS.forEach(function (o) {
       chips.append(el('button', {
         class: 'chip', type: 'button', 'data-s': o[0], 'aria-pressed': String(sf === o[0]),
         onclick: function () { sf = sf === o[0] ? '' : o[0]; syncChips(); applyFilters(); }
@@ -716,7 +775,7 @@
   $('btnlink').addEventListener('click', link);
   $('btncreate').addEventListener('click', createFile);
   $('btnexport').addEventListener('click', exportJson);
-  $('btnimport').addEventListener('click', function () { $('importfile').click(); });
+  $('btnimport').addEventListener('click', chooseImportJson);
   var grid = $('grid');
   grid.addEventListener('mouseover', function (e) { var r = e.target.closest('.row'); highlight(r ? r.dataset.k : ''); });
   grid.addEventListener('mouseleave', function () { highlight(''); });

@@ -139,13 +139,7 @@ class Handler(BaseHTTPRequestHandler):
                     f.write(raw)
                     f.flush()
                     os.fsync(f.fileno())
-                if os.path.exists(DATA):
-                    try:
-                        with open(DATA, 'rb') as a, open(DATA + '.bak', 'wb') as b:
-                            b.write(a.read())
-                    except OSError:
-                        pass
-                for intento in range(15):          # OneDrive o el antivirus pueden bloquear el archivo un instante
+                for intento in range(15):
                     try:
                         os.replace(tmp, DATA)
                         break
@@ -163,12 +157,10 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     sin_quickedit()
     os.makedirs(JSON_DIR, exist_ok=True)
-    # Cualquier .json o .bak suelto junto a este archivo se mueve a la carpeta json
+    # Cualquier .json suelto junto a este archivo se mueve a la carpeta json
     for name in sorted(os.listdir(ROOT)):
         src = os.path.join(ROOT, name)
-        if os.path.isfile(src) and (name.endswith('.json') or name.endswith('.bak')):
-            if name == 'mercato_json.bak':
-                name = 'mercato.json.bak'          # nombre que a veces deja la descarga
+        if os.path.isfile(src) and name.endswith('.json'):
             dst = os.path.join(JSON_DIR, name)
             if not os.path.exists(dst):
                 os.replace(src, dst)

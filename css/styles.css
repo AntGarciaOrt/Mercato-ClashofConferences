@@ -17,7 +17,6 @@ img { max-width: 100%; }
   --body: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   color-scheme: dark;
 }
-[data-s="fichado"]    { --sc: #a8d08d; --st: #c4e4ad; }
 [data-s="confirmado"] { --sc: #27b43a; --st: #5fe074; }
 [data-s="muy"]        { --sc: #5f9a3a; --st: #98cf74; }
 [data-s="probable"]   { --sc: #9a9226; --st: #d3c94e; }
@@ -25,7 +24,6 @@ img { max-width: 100%; }
 [data-s="nohay"]      { --sc: #4d8df0; --st: #86b4ff; }
 [data-s="fuera"]      { --sc: #f2a7b8; --st: #ffc4d1; }
 [data-s="rumor"]      { --sc: #f24fe8; --st: #ff8cf6; }
-[data-s="noclaro"]    { --sc: #d9a272; --st: #efc29b; }
 
 * { box-sizing: border-box; }
 body {
