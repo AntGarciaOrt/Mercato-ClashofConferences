@@ -17,18 +17,15 @@
   ];
 
   var MAX_SLOTS = 9;
-  var LS_KEY = 'mercato.datos.v1';
   var FS_OK = typeof window.showOpenFilePicker === 'function';
-  var HTTP = /^https?:$/.test(location.protocol);
-  var smode = false;                       // true cuando la página la sirve servidor.py (guardado automático)
-  var fileTargetActive = false;
 
   var teams = [], q = '', sf = '', logoTarget = null, hlKey = '';
-  var dirty = false;                       // hay cambios que aún no están en el archivo
-  var handle = null;                       // archivo vinculado (File System Access API)
-  var fstate = FS_OK ? 'unlinked' : 'unsupported';   // unlinked | needs-permission | syncing | linked | error | unsupported
-  var fmsg = '';
-  var retryTimer = null, saveTimer = null, saving = Promise.resolve(), toastTimer = null, warnedLS = false;
+  var dirty = false;
+  var saveTimer = null, saving = Promise.resolve(), retryTimer = null, toastTimer = null;
+  var saveState = 'loading', saveMessage = '';
+  var handle = null;
+  var activeFileName = 'mercato.json';
+  var activeApiPath = 'api/data';
 
   function $(id) { return document.getElementById(id); }
   function norm(s) { return String(s || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
@@ -60,7 +57,6 @@
     s.innerHTML = html.replace(/SIZE/g, size || 14);
     return s;
   }
-  var ICON_CHECK = '<svg width="SIZE" height="SIZE" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
   var ICON_COACH = '<svg width="SIZE" height="SIZE" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c.8-4 3.6-6 7.5-6s6.7 2 7.5 6"/></svg>';
   var ICON_DOT = '<svg width="SIZE" height="SIZE" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="8"/></svg>';
   var ICON_UP = '<svg width="SIZE" height="SIZE" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V6M6 11l6-6 6 6"/></svg>';
@@ -115,121 +111,57 @@
   }
   function serialize() { return JSON.stringify({ version: 1, teams: teams }, null, 2); }
 
-  /* ---------- copia local en el navegador ---------- */
-  function writeLocal() {
-    try { localStorage.setItem(LS_KEY, JSON.stringify({ teams: teams, dirty: dirty })); }
-    catch (e) {
-      if (!warnedLS) { warnedLS = true; toast('El navegador no deja guardar una copia local. Exporta el JSON para no perder cambios.'); }
-    }
+  function setSaveState(state, message) {
+    saveState = state;
+    saveMessage = message || '';
+    updateSaveUI();
   }
-  function readLocal() {
-    try {
-      var o = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
-      return o && Array.isArray(o.teams) ? o : null;
-    } catch (e) { return null; }
-  }
-
-  /* ---------- archivo vinculado (guarda el handle entre sesiones) ---------- */
-  function idb() {
-    return new Promise(function (res, rej) {
-      var r = indexedDB.open('mercato-archivo', 1);
-      r.onupgradeneeded = function () { r.result.createObjectStore('h'); };
-      r.onsuccess = function () { res(r.result); };
-      r.onerror = function () { rej(r.error); };
-    });
-  }
-  function idbGet(k) {
-    return idb().then(function (db) {
-      return new Promise(function (res, rej) {
-        var g = db.transaction('h').objectStore('h').get(k);
-        g.onsuccess = function () { res(g.result); };
-        g.onerror = function () { rej(g.error); };
-      });
-    });
-  }
-  function idbSet(k, v) {
-    return idb().then(function (db) {
-      return new Promise(function (res, rej) {
-        var tx = db.transaction('h', 'readwrite');
-        tx.objectStore('h').put(v, k);
-        tx.oncomplete = function () { res(); };
-        tx.onerror = function () { rej(tx.error); };
-      });
-    });
-  }
-
-  function setFState(s, msg) { fstate = s; fmsg = msg || ''; updateSaveUI(); }
 
   function updateSaveUI() {
-    var name = handle && handle.name ? handle.name : 'mercato.json';
-    var k = '', t = '', b = '', c = false;
-    if (smode && !fileTargetActive) {
-      if (fstate === 'error') { k = 'err'; t = fmsg || 'No se pudo guardar en mercato.json.'; }
-      else if (fstate === 'syncing') { k = 'warn'; t = 'Cargando mercato.json…'; }
-      else { k = dirty ? 'warn' : 'ok'; t = dirty ? 'Guardando en mercato.json…' : 'Guardado automáticamente en mercato.json'; }
-    } else if (fstate === 'unsupported') {
-      t = 'Este navegador no puede escribir en un archivo por sí solo. Los cambios se guardan en el navegador; usa Exportar JSON para sacar una copia (mejor en Chrome o Edge) o abre la página con servidor.py.';
-    } else if (fstate === 'unlinked') {
-      k = 'warn'; t = 'Los cambios solo se guardan en este navegador. Crea un mercato.json nuevo o vincula uno que ya tengas.'; b = 'Vincular existente'; c = true;
-    } else if (fstate === 'needs-permission') {
-      k = 'warn'; t = 'Falta dar permiso a ' + name + ' para guardar los cambios en el archivo.'; b = 'Reconectar';
-    } else if (fstate === 'syncing') {
-      k = 'warn'; t = 'Sincronizando con ' + name + '…';
-    } else if (fstate === 'error') {
-      k = 'err'; t = fmsg || 'No se pudo usar el archivo.'; b = 'Vincular otro archivo'; c = true;
-    } else if (fstate === 'linked') {
-      k = dirty ? 'warn' : 'ok'; t = dirty ? 'Guardando en ' + name + '…' : 'Guardado en ' + name; b = 'Cambiar archivo'; c = true;
-    }
+    var k = saveState === 'error' ? 'err' : saveState === 'saved' ? 'ok' : 'warn';
+    var t = saveMessage || (dirty ? 'Guardando en ' + activeFileName + '…' : 'Guardado automáticamente en ' + activeFileName);
+    if (saveState === 'loading') t = 'Cargando ' + activeFileName + '…';
     $('savestate').setAttribute('data-k', k);
     $('savetext').textContent = t;
-    var bl = $('btnlink');
-    bl.hidden = !b;
-    bl.textContent = b;
-    $('btncreate').hidden = !(c && FS_OK && typeof window.showSaveFilePicker === 'function');
-  }
-
-  // Escribe el JSON en el destino activo: servidor.py o archivo vinculado.
-  function writeTarget(snapshot) {
-    if (smode && !fileTargetActive) {
-      return fetch('api/data', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: snapshot })
-        .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); });
-    }
-    return handle.createWritable().then(function (w) {
-      return w.write(snapshot).then(function () { return w.close(); });
-    });
   }
 
   function writeFile() {
     var snapshot = serialize();
     saving = saving.then(function () {
-      return writeTarget(snapshot);
-    }).then(function () {
-      if (serialize() === snapshot) { dirty = false; writeLocal(); }
-      if (smode && !fileTargetActive && fstate === 'error') toast('Guardado de nuevo en mercato.json.');
-      fstate = 'linked';
-      updateSaveUI();
-    }, function () {
-      if (smode && !fileTargetActive) {
-        var first = fstate !== 'error';
-        setFState('error', 'No se pudo guardar en mercato.json. ¿Sigue abierto servidor.py? Reintentando cada pocos segundos…');
-        if (first) toast('No se pudo guardar. Comprueba que servidor.py sigue en marcha.');
-        clearTimeout(retryTimer);
-        retryTimer = setTimeout(flush, 5000);
-        return;
+      if (handle) {
+        return handle.createWritable().then(function (w) {
+          return w.write(snapshot).then(function () { return w.close(); });
+        });
       }
-      setFState('needs-permission');
-      toast('No se pudo escribir en el archivo. Pulsa Reconectar para seguir guardando en él.');
+      return fetch(activeApiPath, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: snapshot
+      }).then(function (r) {
+        if (!r.ok) throw new Error('http ' + r.status);
+      });
+    }).then(function () {
+      if (serialize() === snapshot) {
+        dirty = false;
+        setSaveState('saved');
+      }
+    }, function () {
+      var first = saveState !== 'error';
+      setSaveState('error', 'No se pudo guardar en ' + activeFileName + '.');
+      if (first) toast('No se pudo guardar en ' + activeFileName + '.');
+      clearTimeout(retryTimer);
+      retryTimer = setTimeout(flush, 5000);
     });
     return saving;
   }
+
   function flush() {
     saveTimer = null;
-    if ((smode && !fileTargetActive) || (handle && fstate === 'linked')) return writeFile();
-    return Promise.resolve();
+    return writeFile();
   }
+
   function scheduleSave() {
     dirty = true;
-    writeLocal();
     updateSaveUI();
     clearTimeout(saveTimer);
     saveTimer = setTimeout(flush, 250);
@@ -238,120 +170,35 @@
   function takeRemote(remote) {
     teams = remote;
     dirty = false;
-    writeLocal();
     render();
     refreshLogoAccents();
-    setFState('linked');
+    setSaveState('saved');
   }
 
-  // Compara lo que hay en pantalla con lo que hay en el archivo y decide quién gana.
-  function syncWithFile() {
-    setFState('syncing');
-    return handle.getFile().then(function (f) { return f.text(); }).then(function (text) {
-      var remote = null;
-      if (text.trim()) {
-        try { remote = parseData(text); }
-        catch (e) { setFState('error', 'El archivo no tiene un JSON de mercato válido. No se ha tocado.'); toast('El archivo elegido no es un JSON de mercato válido.'); return; }
-      }
-      if (!remote || !remote.length) { fstate = 'linked'; return writeFile(); }
-      var same = JSON.stringify(remote) === JSON.stringify(teams);
-      if (same) { dirty = false; writeLocal(); fstate = 'linked'; updateSaveUI(); return; }
-      if (dirty) {
-        var keepScreen = window.confirm('El archivo ya tiene datos distintos a los de la pantalla.\n\nAceptar: guardar en el archivo lo que ves ahora.\nCancelar: cargar lo que hay en el archivo.');
-        if (keepScreen) { fstate = 'linked'; return writeFile(); }
-      }
-      takeRemote(remote);
-    }, function () {
-      setFState('error', 'No se pudo leer el archivo. Puede que se haya movido o borrado.');
-    });
-  }
-
-  // Modo servidor: el archivo es la fuente de verdad y se guarda solo.
   function syncWithServerText(text) {
-    if (fileTargetActive) return;
-    var remote = null;
+    var remote;
     if (text.trim()) {
       try { remote = parseData(text); }
-      catch (e) { setFState('error', 'El mercato.json del servidor no es un JSON válido.'); return; }
+      catch (e) { setSaveState('error', 'El mercato.json del servidor no es un JSON válido.'); return; }
+    } else {
+      remote = null;
     }
-    if (remote === null) { fstate = 'linked'; return writeFile(); }
-    if (JSON.stringify(remote) === JSON.stringify(teams)) { dirty = false; writeLocal(); fstate = 'linked'; updateSaveUI(); return; }
-    if (dirty) {
-      var keepScreen = window.confirm('mercato.json tiene datos distintos a los de la pantalla.\n\nAceptar: guardar en el archivo lo que ves ahora.\nCancelar: cargar lo que hay en el archivo.');
-      if (keepScreen) { fstate = 'linked'; return writeFile(); }
+    if (!remote) {
+      teams = [];
+      dirty = false;
+      render();
+      setSaveState('error', activeFileName + ' no existe o está vacío.');
+      return;
     }
     takeRemote(remote);
   }
 
-  function attachServer() {
+  function loadServer() {
     return fetch('api/data', { cache: 'no-store' }).then(function (r) {
-      if (fileTargetActive) return;
       if (!r.ok) throw new Error('sin servidor');
-      smode = true;
-      fstate = 'linked';
       return r.text().then(syncWithServerText);
-    }).catch(function (e) {
-      if (fileTargetActive) return;
-      if (smode) { setFState('error', 'No se pudo leer mercato.json del servidor.'); return; }
-      return attachFile();
-    });
-  }
-  function attach() {
-    if (!HTTP) return attachFile();
-    return idbGet('target').then(function (target) {
-      if (target !== 'file') return attachServer();
-      fileTargetActive = true;
-      return attachFile();
-    }, attachServer);
-  }
-
-  function attachFile() {
-    if (!FS_OK) return Promise.resolve();
-    return idbGet('file').then(function (h) {
-      if (!h) return;
-      handle = h;
-      return Promise.resolve(h.queryPermission({ mode: 'readwrite' })).then(function (p) {
-        if (p === 'granted') return syncWithFile();
-        setFState('needs-permission');
-      });
-    }).catch(function () { handle = null; setFState('unlinked'); });
-  }
-
-  function link() {
-    if (handle && fstate === 'needs-permission') {
-      return Promise.resolve(handle.requestPermission({ mode: 'readwrite' })).then(function (p) {
-        if (p === 'granted') return syncWithFile();
-        toast('Sin permiso no se puede guardar en el archivo.');
-      }).catch(function () { toast('No se pudo pedir el permiso. Inténtalo otra vez.'); });
-    }
-    return window.showOpenFilePicker({
-      multiple: false,
-      types: [{ description: 'Datos del mercato (JSON)', accept: { 'application/json': ['.json'] } }]
-    }).then(function (hs) {
-      handle = hs[0];
-      return idbSet('file', handle).catch(function () {}).then(function () {
-        return Promise.resolve(handle.requestPermission({ mode: 'readwrite' })).then(function (p) { return p; }, function () { return 'prompt'; });
-      });
-    }).then(function (p) {
-      if (p === 'granted') return syncWithFile();
-      setFState('needs-permission');
-      toast('Pulsa Reconectar y permite editar el archivo.');
-    }).catch(function (e) {
-      if (e && e.name === 'AbortError') return;
-      toast('No se pudo vincular el archivo.');
-    });
-  }
-
-  function createFile() {
-    return window.showSaveFilePicker({
-      suggestedName: 'mercato.json',
-      types: [{ description: 'Datos del mercato (JSON)', accept: { 'application/json': ['.json'] } }]
-    }).then(function (h) {
-      handle = h;
-      return idbSet('file', h).catch(function () {}).then(function () { fstate = 'linked'; return writeFile(); });
-    }).catch(function (e) {
-      if (e && e.name === 'AbortError') return;
-      toast('No se pudo crear el archivo.');
+    }).catch(function () {
+      setSaveState('error', 'No se pudo leer mercato.json del servidor.');
     });
   }
 
@@ -371,16 +218,17 @@
       try { list = parseData(text); }
       catch (e) { toast('Ese archivo no es un JSON de mercato válido.'); return; }
       if (!window.confirm('Se van a reemplazar los equipos actuales por los de ' + file.name + '. ¿Continuar?')) return;
-      fileTargetActive = true;
-      smode = false;
-      fstate = 'unsupported';
+      activeFileName = file.name;
+      activeApiPath = 'api/json/' + encodeURIComponent(file.name);
+      handle = null;
       teams = list;
       render();
       scheduleSave();
       refreshLogoAccents();
-      toast('Datos importados. Este navegador no puede guardar en el JSON original; usa Exportar JSON.');
+      toast('Datos importados. Se guardarán en ' + activeFileName + '.');
     });
   }
+
   function chooseImportJson() {
     if (!FS_OK) {
       $('importfile').click();
@@ -393,34 +241,27 @@
       var importedHandle = handles[0];
       return importedHandle.requestPermission({ mode: 'readwrite' }).then(function (permission) {
         if (permission !== 'granted') {
-          toast('No se importó el archivo: hace falta permiso de escritura para guardar los cambios en él.');
+          toast('Hace falta permiso de escritura para guardar en ese archivo.');
           return;
         }
         return importedHandle.getFile().then(function (file) { return file.text(); }).then(function (text) {
           var list;
           try { list = parseData(text); }
           catch (e) { toast('Ese archivo no es un JSON de mercato válido.'); return; }
-          if (!window.confirm('Se reemplazarán los equipos actuales por los de ' + importedHandle.name + '. Los cambios se guardarán en ese archivo. ¿Continuar?')) return;
+          if (!window.confirm('Se reemplazarán los datos actuales por los de ' + importedHandle.name + '. ¿Continuar?')) return;
           handle = importedHandle;
-          fileTargetActive = true;
-          smode = false;
-          fstate = 'linked';
-          clearTimeout(retryTimer);
+          activeFileName = importedHandle.name;
+          activeApiPath = 'api/json/' + encodeURIComponent(importedHandle.name);
           teams = list;
           render();
           scheduleSave();
           refreshLogoAccents();
-          idbSet('file', importedHandle).then(function () {
-            return idbSet('target', 'file');
-          }).catch(function () {
-            toast('Datos importados, pero no se pudo recordar el archivo para la próxima sesión.');
-          });
-          toast('Datos importados. Se guardarán en ' + importedHandle.name + '.');
+          toast('Datos importados. Los cambios se guardarán en ' + activeFileName + '.');
         });
       });
     }).catch(function (e) {
       if (e && e.name === 'AbortError') return;
-      toast('No se pudo abrir el JSON importado o dar permiso para escribir en él.');
+      toast('No se pudo abrir el archivo JSON.');
     });
   }
 
@@ -772,8 +613,6 @@
   $('q').addEventListener('input', function (e) { q = e.target.value; applyFilters(); });
   $('file').addEventListener('change', function (e) { handleLogo(e.target.files && e.target.files[0]); });
   $('importfile').addEventListener('change', function (e) { importJson(e.target.files && e.target.files[0]); e.target.value = ''; });
-  $('btnlink').addEventListener('click', link);
-  $('btncreate').addEventListener('click', createFile);
   $('btnexport').addEventListener('click', exportJson);
   $('btnimport').addEventListener('click', chooseImportJson);
   var grid = $('grid');
@@ -785,15 +624,8 @@
     if (document.visibilityState === 'hidden' && saveTimer) { clearTimeout(saveTimer); flush(); }
   });
 
-  var local = readLocal();
-  if (local) {
-    teams = cleanTeams(local.teams);
-    dirty = !!local.dirty;
-  } else {
-    try { teams = cleanTeams(JSON.parse($('seed').textContent).teams); } catch (e) { teams = []; }
-  }
+  teams = [];
   render();
   updateSaveUI();
-  refreshLogoAccents();
-  attach();
+  loadServer();
 })();

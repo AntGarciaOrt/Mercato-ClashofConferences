@@ -8,8 +8,15 @@ Solo usa la biblioteca estándar de Python.
 Uso:  python servidor.py        (o python3 servidor.py)
       python servidor.py 8080   (otro puerto)
 """
-import json, os, sys, threading, time, traceback, webbrowser
+import ctypes
+import json
+import os
+import sys
+import threading
+import time
+import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 JSON_DIR = os.path.join(ROOT, 'json')
@@ -64,7 +71,6 @@ def sin_quickedit():
     if os.name != 'nt':
         return
     try:
-        import ctypes
         k = ctypes.windll.kernel32
         h = k.GetStdHandle(-10)                      # entrada estándar
         m = ctypes.c_uint32()
@@ -113,7 +119,15 @@ class Handler(BaseHTTPRequestHandler):
     do_HEAD = do_GET
 
     def do_PUT(self):
-        if self.path.split('?', 1)[0] != '/api/data':
+        path = self.path.split('?', 1)[0]
+        if path == '/api/data':
+            target = DATA
+        elif path.startswith('/api/json/'):
+            name = os.path.basename(unquote(path[len('/api/json/'):]))
+            if not name.lower().endswith('.json') or name in ('', '.', '..'):
+                return self._send(400)
+            target = os.path.join(JSON_DIR, name)
+        else:
             return self._send(404)
         if not self._origin_ok():
             return self._send(403, b'Origen no permitido')
@@ -133,22 +147,22 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, b'JSON no valido')
         try:
             with LOCK:
-                os.makedirs(JSON_DIR, exist_ok=True)
-                tmp = DATA + '.tmp'
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                tmp = target + '.tmp'
                 with open(tmp, 'wb') as f:
                     f.write(raw)
                     f.flush()
                     os.fsync(f.fileno())
                 for intento in range(15):
                     try:
-                        os.replace(tmp, DATA)
+                        os.replace(tmp, target)
                         break
                     except PermissionError:
                         if intento == 14:
                             raise
                         time.sleep(0.2)
         except Exception as e:
-            log_error('no se pudo guardar mercato.json: %r' % (e,))
+            log_error('no se pudo guardar %s: %r' % (target, e))
             return self._send(500, b'No se pudo escribir el archivo')
         log('Guardado (%d KB)' % (len(raw) // 1024))
         self._send(200, b'ok')
@@ -157,14 +171,6 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     sin_quickedit()
     os.makedirs(JSON_DIR, exist_ok=True)
-    # Cualquier .json suelto junto a este archivo se mueve a la carpeta json
-    for name in sorted(os.listdir(ROOT)):
-        src = os.path.join(ROOT, name)
-        if os.path.isfile(src) and name.endswith('.json'):
-            dst = os.path.join(JSON_DIR, name)
-            if not os.path.exists(dst):
-                os.replace(src, dst)
-                print('Movido a json/: ' + name)
     try:
         srv = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
     except OSError:
@@ -174,14 +180,10 @@ def main():
     print('Datos en %s' % DATA)
     print('Cierra esta ventana o pulsa Ctrl+C para parar.')
     threading.Timer(0.6, lambda: webbrowser.open(url)).start()
-    while True:                                    # si algo falla, el servidor se reanuda solo
-        try:
-            srv.serve_forever()
-        except KeyboardInterrupt:
-            break
-        except Exception:
-            log_error('el servidor tuvo un fallo y se reanuda:\n' + traceback.format_exc())
-            time.sleep(1)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
 
 
 if __name__ == '__main__':
