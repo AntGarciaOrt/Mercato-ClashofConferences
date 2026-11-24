@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Servidor local para Mercato de fichajes.
 
-Sirve la página, los recursos de css/, js/ y media/, y guarda los datos en
-json/mercato.json (carpeta json, junto a este archivo) cada vez que cambias algo.
+Sirve la página y recursos, expone los snapshots JSON de solo lectura y guarda
+los datos exclusivamente en json/mercato.json mediante /api/data.
 Solo usa la biblioteca estándar de Python.
 
 Uso:  python servidor.py        (o python3 servidor.py)
@@ -23,7 +23,13 @@ JSON_DIR = os.path.join(ROOT, 'json')
 DATA = os.path.join(JSON_DIR, 'mercato.json')
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get('PORT', 8000))
 MAX_BYTES = 50 * 1024 * 1024
+MAX_SLOTS = 9
 LOCK = threading.Lock()
+READ_ONLY_JSON = {
+    '/api/split': 'split_otoño26.json',
+    '/api/confirmed': 'confirmed.json',
+}
+PROTECTED_JSON = {name.casefold() for name in READ_ONLY_JSON.values()}
 FILES = {
     '/': ('index.html', 'text/html; charset=utf-8'),
     '/index.html': ('index.html', 'text/html; charset=utf-8'),
@@ -101,6 +107,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split('?', 1)[0]
+        if path in READ_ONLY_JSON:
+            name = READ_ONLY_JSON[path]
+            try:
+                with open(os.path.join(JSON_DIR, name), 'rb') as f:
+                    return self._send(200, f.read(), 'application/json; charset=utf-8')
+            except OSError:
+                return self._send(404, b'No encuentro ' + name.encode('utf-8'))
         if path == '/api/data':
             with LOCK:
                 if not os.path.exists(DATA):
@@ -126,7 +139,9 @@ class Handler(BaseHTTPRequestHandler):
             name = os.path.basename(unquote(path[len('/api/json/'):]))
             if not name.lower().endswith('.json') or name in ('', '.', '..'):
                 return self._send(400)
-            target = os.path.join(JSON_DIR, name)
+            if name.casefold() in PROTECTED_JSON:
+                return self._send(403, b'Archivo de solo lectura')
+            return self._send(404)
         else:
             return self._send(404)
         if not self._origin_ok():
@@ -145,6 +160,16 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError
         except Exception:
             return self._send(400, b'JSON no valido')
+        if any(
+            isinstance(team, dict)
+            and isinstance(team.get('slots'), list)
+            and any(
+                isinstance(slot, dict) and str(slot.get('n') or '').strip()
+                for slot in team['slots'][MAX_SLOTS:]
+            )
+            for team in teams
+        ):
+            return self._send(400, b'Maximo 9 cupos por equipo')
         try:
             with LOCK:
                 os.makedirs(os.path.dirname(target), exist_ok=True)

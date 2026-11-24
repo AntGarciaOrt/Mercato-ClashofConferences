@@ -17,15 +17,13 @@
   ];
 
   var MAX_SLOTS = 9;
-  var FS_OK = typeof window.showOpenFilePicker === 'function';
+  var DATA_FILE_NAME = 'mercato.json';
 
-  var teams = [], q = '', sf = '', logoTarget = null, hlKey = '';
+  var teams = [], historicalTeams = [], historicalState = 'loading', historicalError = '';
+  var q = '', sf = '', logoTarget = null, hlKey = '';
   var dirty = false;
   var saveTimer = null, saving = Promise.resolve(), retryTimer = null, toastTimer = null;
   var saveState = 'loading', saveMessage = '';
-  var handle = null;
-  var activeFileName = 'mercato.json';
-  var activeApiPath = 'api/data';
 
   function $(id) { return document.getElementById(id); }
   function norm(s) { return String(s || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
@@ -103,11 +101,21 @@
     out.sort(function (a, b) { return a.order - b.order; });
     return out;
   }
-  function parseData(text) {
+  function parseData(text, allowMoreThanMaxSlots) {
     var o = JSON.parse(text);
     var list = Array.isArray(o) ? o : (o && o.teams);
     if (!Array.isArray(list)) throw new Error('formato');
+    if (!allowMoreThanMaxSlots && list.some(function (team) {
+      return team && Array.isArray(team.slots) && team.slots.slice(MAX_SLOTS).some(function (slot) {
+        return String((slot && slot.n) || '').trim();
+      });
+    })) throw new Error('max-slots');
     return cleanTeams(list);
+  }
+  function dataErrorMessage(error, fallback) {
+    return error && error.message === 'max-slots'
+      ? 'Cada equipo puede tener como máximo 9 cupos.'
+      : fallback;
   }
   function serialize() { return JSON.stringify({ version: 1, teams: teams }, null, 2); }
 
@@ -119,8 +127,8 @@
 
   function updateSaveUI() {
     var k = saveState === 'error' ? 'err' : saveState === 'saved' ? 'ok' : 'warn';
-    var t = saveMessage || (dirty ? 'Guardando en ' + activeFileName + '…' : 'Guardado automáticamente en ' + activeFileName);
-    if (saveState === 'loading') t = 'Cargando ' + activeFileName + '…';
+    var t = saveMessage || (dirty ? 'Guardando en ' + DATA_FILE_NAME + '…' : 'Guardado automáticamente en ' + DATA_FILE_NAME);
+    if (saveState === 'loading') t = 'Cargando ' + DATA_FILE_NAME + '…';
     $('savestate').setAttribute('data-k', k);
     $('savetext').textContent = t;
   }
@@ -128,12 +136,7 @@
   function writeFile() {
     var snapshot = serialize();
     saving = saving.then(function () {
-      if (handle) {
-        return handle.createWritable().then(function (w) {
-          return w.write(snapshot).then(function () { return w.close(); });
-        });
-      }
-      return fetch(activeApiPath, {
+      return fetch('api/data', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: snapshot
@@ -147,8 +150,8 @@
       }
     }, function () {
       var first = saveState !== 'error';
-      setSaveState('error', 'No se pudo guardar en ' + activeFileName + '.');
-      if (first) toast('No se pudo guardar en ' + activeFileName + '.');
+      setSaveState('error', 'No se pudo guardar en ' + DATA_FILE_NAME + '.');
+      if (first) toast('No se pudo guardar en ' + DATA_FILE_NAME + '.');
       clearTimeout(retryTimer);
       retryTimer = setTimeout(flush, 5000);
     });
@@ -179,7 +182,7 @@
     var remote;
     if (text.trim()) {
       try { remote = parseData(text); }
-      catch (e) { setSaveState('error', 'El mercato.json del servidor no es un JSON válido.'); return; }
+      catch (e) { setSaveState('error', dataErrorMessage(e, 'El mercato.json del servidor no es un JSON válido.')); return; }
     } else {
       remote = null;
     }
@@ -187,7 +190,7 @@
       teams = [];
       dirty = false;
       render();
-      setSaveState('error', activeFileName + ' no existe o está vacío.');
+      setSaveState('error', DATA_FILE_NAME + ' no existe o está vacío.');
       return;
     }
     takeRemote(remote);
@@ -199,6 +202,21 @@
       return r.text().then(syncWithServerText);
     }).catch(function () {
       setSaveState('error', 'No se pudo leer mercato.json del servidor.');
+    });
+  }
+
+  function loadHistorical() {
+    return fetch('api/split', { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.text();
+    }).then(function (text) {
+      historicalTeams = parseData(text, true);
+      historicalState = 'ready';
+      render();
+    }).catch(function (e) {
+      historicalState = 'error';
+      historicalError = e && e.message ? e.message : 'error desconocido';
+      render();
     });
   }
 
@@ -216,66 +234,43 @@
     file.text().then(function (text) {
       var list;
       try { list = parseData(text); }
-      catch (e) { toast('Ese archivo no es un JSON de mercato válido.'); return; }
-      if (!window.confirm('Se van a reemplazar los equipos actuales por los de ' + file.name + '. ¿Continuar?')) return;
-      activeFileName = file.name;
-      activeApiPath = 'api/json/' + encodeURIComponent(file.name);
-      handle = null;
+      catch (e) { toast(dataErrorMessage(e, 'Ese archivo no es un JSON de mercato válido.')); return; }
+      if (!window.confirm('Se reemplazarán los equipos actuales por los de ' + file.name + ' y se guardarán en ' + DATA_FILE_NAME + '. ¿Continuar?')) return;
       teams = list;
       render();
       scheduleSave();
       refreshLogoAccents();
-      toast('Datos importados. Se guardarán en ' + activeFileName + '.');
+      toast('Datos importados. Se guardarán en ' + DATA_FILE_NAME + '.');
     });
   }
 
   function chooseImportJson() {
-    if (!FS_OK) {
-      $('importfile').click();
-      return;
-    }
-    window.showOpenFilePicker({
-      multiple: false,
-      types: [{ description: 'Datos del mercato (JSON)', accept: { 'application/json': ['.json'] } }]
-    }).then(function (handles) {
-      var importedHandle = handles[0];
-      return importedHandle.requestPermission({ mode: 'readwrite' }).then(function (permission) {
-        if (permission !== 'granted') {
-          toast('Hace falta permiso de escritura para guardar en ese archivo.');
-          return;
-        }
-        return importedHandle.getFile().then(function (file) { return file.text(); }).then(function (text) {
-          var list;
-          try { list = parseData(text); }
-          catch (e) { toast('Ese archivo no es un JSON de mercato válido.'); return; }
-          if (!window.confirm('Se reemplazarán los datos actuales por los de ' + importedHandle.name + '. ¿Continuar?')) return;
-          handle = importedHandle;
-          activeFileName = importedHandle.name;
-          activeApiPath = 'api/json/' + encodeURIComponent(importedHandle.name);
-          teams = list;
-          render();
-          scheduleSave();
-          refreshLogoAccents();
-          toast('Datos importados. Los cambios se guardarán en ' + activeFileName + '.');
-        });
-      });
-    }).catch(function (e) {
-      if (e && e.name === 'AbortError') return;
-      toast('No se pudo abrir el archivo JSON.');
-    });
+    $('importfile').click();
   }
 
   /* ---------- edición ---------- */
+  function emptyTeamFromHistory(id) {
+    var old = historicalTeams.find(function (x) { return x.id === id; });
+    if (!old) return null;
+    var slots = [];
+    for (var i = 0; i < MAX_SLOTS; i++) slots.push({ n: '', s: '' });
+    return {
+      id: old.id, name: old.name, order: old.order, accent: old.accent,
+      logo: old.logo, coach: '', coachStatus: '', slots: slots
+    };
+  }
+
   function mutate(id, fn) {
-    var t = teams.find(function (x) { return x.id === id; });
+    var t = teams.find(function (x) { return x.id === id; }) || emptyTeamFromHistory(id);
     if (!t) return;
+    if (teams.indexOf(t) < 0) teams.push(t);
     fn(t);
     render();
     scheduleSave();
   }
   function setName(id, i, v) {
     var t = teams.find(function (x) { return x.id === id; });
-    if (!t || !t.slots[i] || t.slots[i].n === v) { render(); return; }
+    if ((!t && !v) || (t && (!t.slots[i] || t.slots[i].n === v))) { render(); return; }
     mutate(id, function (x) {
       x.slots[i].n = v;
       if (!v) x.slots[i].s = '';
@@ -283,6 +278,7 @@
     });
   }
   function setCoach(id, v) {
+    if (!teams.some(function (x) { return x.id === id; }) && !v) { render(); return; }
     mutate(id, function (x) {
       x.coach = v;
       if (!v) x.coachStatus = '';
@@ -459,26 +455,53 @@
     return el('span', { class: 'role-tag sub', title: 'Suplente' }, 'SUB');
   }
 
-  function row(t, i, names) {
+  function row(t, i, names, editable) {
     var s = t.slots[i], name = s.n.trim();
     var st = name ? (SKEYS.indexOf(s.s) >= 0 ? s.s : DEFAULT_S) : '';
     var k = norm(name);
-    var li = el('li', { class: 'row' + (name ? '' : ' empty'), 'data-k': k, 'data-s': st });
+    var attrs = { class: 'row' + (name ? '' : ' empty') + (editable ? '' : ' history-row') };
+    if (editable) { attrs['data-k'] = k; attrs['data-s'] = st; }
+    var li = el('li', attrs);
     li.append(roleTag(i));
-    li.append(el('button', {
-      class: 'pname', type: 'button', title: 'Editar jugador',
-      onclick: function (ev) { editText(ev.currentTarget, name, 24, function (v) { setName(t.id, i, v); }); }
-    }, name || 'Libre'));
-    if (name && names[k] > 1) li.append(el('span', { class: 'dupe', title: 'Aparece ' + names[k] + ' veces en el mercato' }, '×' + names[k]));
-    if (name) {
-      var sel = el('select', { 'aria-label': 'Estado de ' + name, onchange: function (ev) { setStatus(t.id, i, ev.target.value); } });
+    if (editable) {
+      li.append(el('button', {
+        class: 'pname', type: 'button', title: 'Editar jugador',
+        onclick: function (ev) { editText(ev.currentTarget, name, 24, function (v) { setName(t.id, i, v); }); }
+      }, name || 'Libre'));
+    } else {
+      li.append(el('span', { class: 'pname' }, name || 'Libre'));
+    }
+    if (editable && name && names[k] > 1) li.append(el('span', { class: 'dupe', title: 'Aparece ' + names[k] + ' veces en el mercato' }, '×' + names[k]));
+    if (editable && name) {
+      var sel = el('select', {
+        'aria-label': 'Estado de ' + name,
+        onchange: function (ev) { setStatus(t.id, i, ev.target.value); }
+      });
       STATUS.forEach(function (o) { sel.append(el('option', { value: o[0], selected: o[0] === st }, o[1])); });
-      li.append(el('label', { class: 'pill' }, el('span', null, LABEL[st]), sel));
+      li.append(el('label', {
+        class: 'status-marker',
+        'data-s': st,
+        title: 'Cambiar estado de ' + name
+      }, el('span', { class: 'status-circle', 'aria-hidden': 'true' }), sel));
     }
     return li;
   }
 
-  function card(t, names) {
+  function rosterColumn(t, names, editable) {
+    var section = el('section', { class: 'roster-column ' + (editable ? 'editable-roster' : 'historical-roster') });
+    var ul = el('ul', { class: 'rows' });
+    t.slots.forEach(function (_, i) { ul.append(row(t, i, names, editable)); });
+    section.append(ul);
+    if (editable && t.slots.length < MAX_SLOTS) {
+      section.append(el('button', {
+        class: 'addslot', type: 'button',
+        onclick: function () { mutate(t.id, function (x) { x.slots.push({ n: '', s: '' }); }); }
+      }, '+ Añadir cupo'));
+    }
+    return section;
+  }
+
+  function card(t, names, old, isCurrent) {
     var c = el('article', { class: 'card', 'data-team': t.id });
     c.style.setProperty('--accent', t.accent);
 
@@ -535,23 +558,41 @@
           });
         }
       }, t.name)),
-      coachRow,
-      del);
+      coachRow);
+    if (isCurrent) head.append(del);
     c.append(head);
 
-    var ul = el('ul', { class: 'rows' });
-    t.slots.forEach(function (_, i) { ul.append(row(t, i, names)); });
-    c.append(ul);
-    if (t.slots.length < MAX_SLOTS) {
-      c.append(el('button', { class: 'addslot', type: 'button', onclick: function () { mutate(t.id, function (x) { x.slots.push({ n: '', s: '' }); }); } }, '+ Añadir cupo'));
-    }
+    var comparison = el('div', { class: 'comparison' + (old ? '' : ' single') });
+    if (old) comparison.append(rosterColumn(old, names, false));
+    comparison.append(rosterColumn(t, names, true));
+    c.append(comparison);
     return c;
   }
 
   function emptyState(h, p) { return el('div', { class: 'empty-state' }, el('h2', null, h), el('p', null, p)); }
 
+  function cardTeams() {
+    var cards = [], historicalById = Object.create(null);
+    if (historicalState === 'loading') return cards;
+    if (historicalState === 'ready') {
+      historicalTeams.forEach(function (t) { historicalById[t.id] = t; });
+      historicalTeams.forEach(function (old) {
+        var current = teams.find(function (t) { return t.id === old.id; });
+        cards.push({
+          team: current || emptyTeamFromHistory(old.id),
+          historical: old,
+          isCurrent: !!current
+        });
+      });
+    }
+    teams.forEach(function (t) {
+      if (!historicalById[t.id]) cards.push({ team: t, historical: null, isCurrent: true });
+    });
+    return cards;
+  }
+
   function render() {
-    var counts = {}, names = {}, players = 0, done = 0;
+    var cards = cardTeams(), counts = {}, names = {}, players = 0, done = 0;
     SKEYS.forEach(function (k) { counts[k] = 0; });
     teams.forEach(function (t) {
       t.slots.forEach(function (s) {
@@ -566,7 +607,7 @@
       });
     });
 
-    $('stats').textContent = teams.length + ' equipos · ' + players + ' jugadores · ' + done + ' confirmados';
+    $('stats').textContent = (historicalState === 'loading' ? teams.length : cards.length) + ' equipos · ' + players + ' jugadores · ' + done + ' confirmados';
 
     var chips = $('chips');
     chips.textContent = '';
@@ -578,8 +619,17 @@
     });
 
     var frag = document.createDocumentFragment();
-    if (!teams.length) frag.append(emptyState('Todavía no hay equipos', 'Añade el primero y sube su logo.'));
-    teams.forEach(function (t) { frag.append(card(t, names)); });
+    if (historicalState === 'loading') {
+      frag.append(emptyState('Cargando plantillas históricas', 'Un momento…'));
+    } else {
+      if (historicalState === 'error') {
+        frag.append(emptyState('No se pudo cargar el histórico', historicalError));
+      }
+      if (!cards.length && historicalState !== 'error') {
+        frag.append(emptyState('Todavía no hay equipos', 'Añade el primero y sube su logo.'));
+      }
+      cards.forEach(function (item) { frag.append(card(item.team, names, item.historical, item.isCurrent)); });
+    }
     frag.append(el('button', { class: 'addcard', type: 'button', onclick: addTeam }, icon(ICON_PLUS, 22), 'Añadir equipo'));
     $('grid').replaceChildren(frag);
     hlKey = '';
@@ -591,19 +641,19 @@
   }
   function applyFilters() {
     var nq = norm(q), active = !!nq || !!sf;
-    document.querySelectorAll('.row').forEach(function (r) {
+    document.querySelectorAll('.editable-roster .row').forEach(function (r) {
       var hit = !!r.dataset.k && (!nq || r.dataset.k.indexOf(nq) >= 0) && (!sf || r.dataset.s === sf);
       r.classList.toggle('hit', active && hit);
       r.classList.toggle('dim', active && !hit);
     });
     document.querySelectorAll('.card[data-team]').forEach(function (c) {
-      c.classList.toggle('dim', active && !c.querySelector('.row.hit'));
+      c.classList.toggle('dim', active && !c.querySelector('.editable-roster .row.hit'));
     });
   }
   function highlight(k) {
     if (k === hlKey) return;
     hlKey = k;
-    document.querySelectorAll('.row').forEach(function (r) {
+    document.querySelectorAll('.editable-roster .row').forEach(function (r) {
       var on = !!k && r.dataset.k === k && r.querySelector('.dupe') !== null;
       r.classList.toggle('hl', on);
     });
@@ -616,9 +666,9 @@
   $('btnexport').addEventListener('click', exportJson);
   $('btnimport').addEventListener('click', chooseImportJson);
   var grid = $('grid');
-  grid.addEventListener('mouseover', function (e) { var r = e.target.closest('.row'); highlight(r ? r.dataset.k : ''); });
+  grid.addEventListener('mouseover', function (e) { var r = e.target.closest('.editable-roster .row'); highlight(r ? r.dataset.k : ''); });
   grid.addEventListener('mouseleave', function () { highlight(''); });
-  grid.addEventListener('focusin', function (e) { var r = e.target.closest('.row'); highlight(r ? r.dataset.k : ''); });
+  grid.addEventListener('focusin', function (e) { var r = e.target.closest('.editable-roster .row'); highlight(r ? r.dataset.k : ''); });
   grid.addEventListener('focusout', function () { highlight(''); });
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'hidden' && saveTimer) { clearTimeout(saveTimer); flush(); }
@@ -627,5 +677,6 @@
   teams = [];
   render();
   updateSaveUI();
+  loadHistorical();
   loadServer();
 })();
