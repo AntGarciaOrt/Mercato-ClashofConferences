@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 3,
   "teams": [
     {
       "id": "t03",
@@ -11,39 +11,39 @@
       "coachStatus": "",
       "slots": [
         {
-          "n": "Meles",
+          "playerId": "p0071",
           "s": "nohay"
         },
         {
-          "n": "Kubalitro",
+          "playerId": "p0063",
           "s": "nohay"
         },
         {
-          "n": "Ikerdiaz",
+          "playerId": "p0050",
           "s": "nohay"
         },
         {
-          "n": "MaNiATiCKk",
+          "playerId": "p0068",
           "s": "nohay"
         },
         {
-          "n": "Gerinho",
+          "playerId": "p0041",
           "s": "nohay"
         },
         {
-          "n": "Aosarcangel",
+          "playerId": "p0007",
           "s": "nohay"
         },
         {
-          "n": "Joel",
+          "playerId": "p0054",
           "s": "nohay"
         },
         {
-          "n": "Pachoche",
+          "playerId": "p0080",
           "s": "nohay"
         },
         {
-          "n": "Dâmocles",
+          "playerId": "p0019",
           "s": "nohay"
         }
       ]
@@ -58,39 +58,39 @@
       "coachStatus": "",
       "slots": [
         {
-          "n": "Trully",
+          "playerId": "p0095",
           "s": "nohay"
         },
         {
-          "n": "Ena",
+          "playerId": "p0029",
           "s": "nohay"
         },
         {
-          "n": "Ikeer ab",
+          "playerId": "p0049",
           "s": "nohay"
         },
         {
-          "n": "Alfons",
+          "playerId": "p0005",
           "s": "nohay"
         },
         {
-          "n": "Monchito",
+          "playerId": "p0074",
           "s": "nohay"
         },
         {
-          "n": "Perry",
+          "playerId": "p0082",
           "s": "nohay"
         },
         {
-          "n": "Mutombo",
+          "playerId": "p0077",
           "s": "nohay"
         },
         {
-          "n": "Gymperial",
+          "playerId": "p0045",
           "s": "nohay"
         },
         {
-          "n": "",
+          "playerId": "",
           "s": ""
         }
       ]
@@ -105,35 +105,35 @@
       "coachStatus": "",
       "slots": [
         {
-          "n": "Ragnar",
+          "playerId": "p0085",
           "s": "nohay"
         },
         {
-          "n": "Feaar",
+          "playerId": "p0033",
           "s": "nohay"
         },
         {
-          "n": "Davidrotxa",
+          "playerId": "p0024",
           "s": "nohay"
         },
         {
-          "n": "xRoxas",
+          "playerId": "p0099",
           "s": "nohay"
         },
         {
-          "n": "Asher",
+          "playerId": "p0010",
           "s": "nohay"
         },
         {
-          "n": "Afr0aryi",
+          "playerId": "p0004",
           "s": "nohay"
         },
         {
-          "n": "Arda Güler",
+          "playerId": "p0008",
           "s": "nohay"
         },
         {
-          "n": "",
+          "playerId": "",
           "s": ""
         }
       ]
@@ -148,35 +148,35 @@
       "coachStatus": "nohay",
       "slots": [
         {
-          "n": "El Patica",
+          "playerId": "p0028",
           "s": "nohay"
         },
         {
-          "n": "EL MENTALISTA",
+          "playerId": "p0027",
           "s": "nohay"
         },
         {
-          "n": "Gonzalo",
+          "playerId": "p0043",
           "s": "nohay"
         },
         {
-          "n": "Ivan",
+          "playerId": "p0051",
           "s": "nohay"
         },
         {
-          "n": "Carlitus",
+          "playerId": "p0015",
           "s": "nohay"
         },
         {
-          "n": "Chencho",
+          "playerId": "p0017",
           "s": "nohay"
         },
         {
-          "n": "Javierovick9",
+          "playerId": "p0052",
           "s": "nohay"
         },
         {
-          "n": "",
+          "playerId": "",
           "s": ""
         }
       ]
@@ -191,39 +191,39 @@
       "coachStatus": "nohay",
       "slots": [
         {
-          "n": "2nic",
+          "playerId": "p0001",
           "s": "nohay"
         },
         {
-          "n": "Sagiri",
+          "playerId": "p0089",
           "s": "nohay"
         },
         {
-          "n": "Tudela",
+          "playerId": "p0096",
           "s": "nohay"
         },
         {
-          "n": "Trillo",
+          "playerId": "p0094",
           "s": "nohay"
         },
         {
-          "n": "MädCøw",
+          "playerId": "p0066",
           "s": "nohay"
         },
         {
-          "n": "Antonuxx",
+          "playerId": "p0006",
           "s": "nohay"
         },
         {
-          "n": "MonsieurPiña",
+          "playerId": "p0075",
           "s": "nohay"
         },
         {
-          "n": "Afergar",
+          "playerId": "p0003",
           "s": "nohay"
         },
         {
-          "n": "Zorkak",
+          "playerId": "p0100",
           "s": "nohay"
         }
       ]
@@ -238,35 +238,35 @@
       "coachStatus": "",
       "slots": [
         {
-          "n": "JSG5",
+          "playerId": "p0058",
           "s": "nohay"
         },
         {
-          "n": "JGUV",
+          "playerId": "p0053",
           "s": "nohay"
         },
         {
-          "n": "Josephpyun",
+          "playerId": "p0057",
           "s": "nohay"
         },
         {
-          "n": "Fenrir",
+          "playerId": "p0035",
           "s": "nohay"
         },
         {
-          "n": "Daribu",
+          "playerId": "p0022",
           "s": "nohay"
         },
         {
-          "n": "Bostezo",
+          "playerId": "p0012",
           "s": "nohay"
         },
         {
-          "n": "Kalista FeetPic",
+          "playerId": "p0060",
           "s": "nohay"
         },
         {
-          "n": "Felommboide",
+          "playerId": "p0034",
           "s": "nohay"
         }
       ]
@@ -281,39 +281,39 @@
       "coachStatus": "",
       "slots": [
         {
-          "n": "Davidsor",
+          "playerId": "p0025",
           "s": "nohay"
         },
         {
-          "n": "Kurai tenshi",
+          "playerId": "p0064",
           "s": "nohay"
         },
         {
-          "n": "Julychan",
+          "playerId": "p0059",
           "s": "nohay"
         },
         {
-          "n": "Sencillo",
+          "playerId": "p0090",
           "s": "nohay"
         },
         {
-          "n": "Kelsier",
+          "playerId": "p0061",
           "s": "nohay"
         },
         {
-          "n": "Eüans",
+          "playerId": "p0031",
           "s": "nohay"
         },
         {
-          "n": "UnaHumanaMás",
+          "playerId": "p0098",
           "s": "nohay"
         },
         {
-          "n": "Pyrata",
+          "playerId": "p0084",
           "s": "nohay"
         },
         {
-          "n": "Hugo",
+          "playerId": "p0048",
           "s": "nohay"
         }
       ]
@@ -328,39 +328,39 @@
       "coachStatus": "nohay",
       "slots": [
         {
-          "n": "Caudillo",
+          "playerId": "p0016",
           "s": "nohay"
         },
         {
-          "n": "Rasanka",
+          "playerId": "p0086",
           "s": "nohay"
         },
         {
-          "n": "Toji",
+          "playerId": "p0093",
           "s": "nohay"
         },
         {
-          "n": "Perezoso",
+          "playerId": "p0081",
           "s": "nohay"
         },
         {
-          "n": "Gsus",
+          "playerId": "p0044",
           "s": "nohay"
         },
         {
-          "n": "Joniduby",
+          "playerId": "p0055",
           "s": "nohay"
         },
         {
-          "n": "HieloSeco",
+          "playerId": "p0046",
           "s": "nohay"
         },
         {
-          "n": "MCpolloconjamón",
+          "playerId": "p0070",
           "s": "nohay"
         },
         {
-          "n": "Rotxia",
+          "playerId": "p0088",
           "s": "nohay"
         }
       ]
@@ -375,35 +375,35 @@
       "coachStatus": "nohay",
       "slots": [
         {
-          "n": "Ninym",
+          "playerId": "p0079",
           "s": "nohay"
         },
         {
-          "n": "Motachin",
+          "playerId": "p0076",
           "s": "nohay"
         },
         {
-          "n": "Matu",
+          "playerId": "p0069",
           "s": "nohay"
         },
         {
-          "n": "Kento",
+          "playerId": "p0062",
           "s": "nohay"
         },
         {
-          "n": "Gaby",
+          "playerId": "p0037",
           "s": "nohay"
         },
         {
-          "n": "Holcen",
+          "playerId": "p0047",
           "s": "nohay"
         },
         {
-          "n": "Ron Adicctツ",
+          "playerId": "p0087",
           "s": "nohay"
         },
         {
-          "n": "",
+          "playerId": "",
           "s": ""
         }
       ]
@@ -418,35 +418,35 @@
       "coachStatus": "",
       "slots": [
         {
-          "n": "Davidid",
+          "playerId": "p0023",
           "s": "nohay"
         },
         {
-          "n": "Geraard",
+          "playerId": "p0040",
           "s": "nohay"
         },
         {
-          "n": "GeloRober",
+          "playerId": "p0039",
           "s": "nohay"
         },
         {
-          "n": "Makadown",
+          "playerId": "p0067",
           "s": "nohay"
         },
         {
-          "n": "Cuaknorris",
+          "playerId": "p0018",
           "s": "nohay"
         },
         {
-          "n": "Fercelta",
+          "playerId": "p0036",
           "s": "nohay"
         },
         {
-          "n": "Benson",
+          "playerId": "p0011",
           "s": "nohay"
         },
         {
-          "n": "",
+          "playerId": "",
           "s": ""
         }
       ]
@@ -461,39 +461,39 @@
       "coachStatus": "",
       "slots": [
         {
-          "n": "ASGHARDOM",
+          "playerId": "p0009",
           "s": "nohay"
         },
         {
-          "n": "Disaster",
+          "playerId": "p0026",
           "s": "nohay"
         },
         {
-          "n": "Ewys",
+          "playerId": "p0032",
           "s": "nohay"
         },
         {
-          "n": "Endor",
+          "playerId": "p0030",
           "s": "nohay"
         },
         {
-          "n": "PotiKUN",
+          "playerId": "p0083",
           "s": "nohay"
         },
         {
-          "n": "ByElJose",
+          "playerId": "p0013",
           "s": "nohay"
         },
         {
-          "n": "Ace",
+          "playerId": "p0002",
           "s": "nohay"
         },
         {
-          "n": "Garrison",
+          "playerId": "p0038",
           "s": "nohay"
         },
         {
-          "n": "Thorfinn",
+          "playerId": "p0092",
           "s": "nohay"
         }
       ]
@@ -508,39 +508,39 @@
       "coachStatus": "nohay",
       "slots": [
         {
-          "n": "SquishyCorn",
+          "playerId": "p0091",
           "s": "nohay"
         },
         {
-          "n": "Memeefe",
+          "playerId": "p0072",
           "s": "nohay"
         },
         {
-          "n": "Danex",
+          "playerId": "p0020",
           "s": "nohay"
         },
         {
-          "n": "Dani",
+          "playerId": "p0021",
           "s": "nohay"
         },
         {
-          "n": "JorGamer",
+          "playerId": "p0056",
           "s": "nohay"
         },
         {
-          "n": "Canyon",
+          "playerId": "p0014",
           "s": "nohay"
         },
         {
-          "n": "Umbeon",
+          "playerId": "p0097",
           "s": "nohay"
         },
         {
-          "n": "Larsa",
+          "playerId": "p0065",
           "s": "nohay"
         },
         {
-          "n": "MiniMarch",
+          "playerId": "p0073",
           "s": "nohay"
         }
       ]

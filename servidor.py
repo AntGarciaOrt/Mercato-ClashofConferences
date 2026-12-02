@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Servidor local para Mercato de fichajes.
 
-Sirve la página y recursos, expone los snapshots JSON de solo lectura y guarda
-los datos exclusivamente en json/mercato.json mediante /api/data.
+Sirve la página y recursos, expone los snapshots JSON y guarda el mercato y el
+catálogo común de jugadores mediante sus API.
 Solo usa la biblioteca estándar de Python.
 
 Uso:  python servidor.py        (o python3 servidor.py)
@@ -11,25 +11,26 @@ Uso:  python servidor.py        (o python3 servidor.py)
 import ctypes
 import json
 import os
+import re
 import sys
 import threading
 import time
+import unicodedata
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import unquote
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 JSON_DIR = os.path.join(ROOT, 'json')
 DATA = os.path.join(JSON_DIR, 'mercato.json')
+PLAYERS = os.path.join(JSON_DIR, 'players.json')
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get('PORT', 8000))
 MAX_BYTES = 50 * 1024 * 1024
 MAX_SLOTS = 9
 LOCK = threading.Lock()
 READ_ONLY_JSON = {
+    '/api/players': 'players.json',
     '/api/split': 'split_otoño26.json',
-    '/api/confirmed': 'confirmed.json',
 }
-PROTECTED_JSON = {name.casefold() for name in READ_ONLY_JSON.values()}
 FILES = {
     '/': ('index.html', 'text/html; charset=utf-8'),
     '/index.html': ('index.html', 'text/html; charset=utf-8'),
@@ -41,20 +42,6 @@ FILES = {
     '/media/roles/mid.webp': (os.path.join('media', 'roles', 'mid.webp'), 'image/webp'),
     '/media/roles/adc.webp': (os.path.join('media', 'roles', 'adc.webp'), 'image/webp'),
     '/media/roles/sup.webp': (os.path.join('media', 'roles', 'sup.webp'), 'image/webp'),
-    '/media/teams/br.webp': (os.path.join('media', 'teams', 'br.webp'), 'image/webp'),
-    '/media/teams/cpg.webp': (os.path.join('media', 'teams', 'cpg.webp'), 'image/webp'),
-    '/media/teams/ery.webp': (os.path.join('media', 'teams', 'ery.webp'), 'image/webp'),
-    '/media/teams/gaj.webp': (os.path.join('media', 'teams', 'gaj.webp'), 'image/webp'),
-    '/media/teams/kpt.webp': (os.path.join('media', 'teams', 'kpt.webp'), 'image/webp'),
-    '/media/teams/mau.webp': (os.path.join('media', 'teams', 'mau.webp'), 'image/webp'),
-    '/media/teams/ngly.webp': (os.path.join('media', 'teams', 'ngly.webp'), 'image/webp'),
-    '/media/teams/nu.webp': (os.path.join('media', 'teams', 'nu.webp'), 'image/webp'),
-    '/media/teams/psp.webp': (os.path.join('media', 'teams', 'psp.webp'), 'image/webp'),
-    '/media/teams/qsq.webp': (os.path.join('media', 'teams', 'qsq.webp'), 'image/webp'),
-    '/media/teams/tm.webp': (os.path.join('media', 'teams', 'tm.webp'), 'image/webp'),
-    '/media/teams/tmp.webp': (os.path.join('media', 'teams', 'tmp.webp'), 'image/webp'),
-    '/media/teams/fkt.webp': (os.path.join('media', 'teams', 'fkt.webp'), 'image/webp'),
-    '/media/teams/FNX.webp': (os.path.join('media', 'teams', 'FNX.webp'), 'image/webp'),
 }
 
 
@@ -135,13 +122,10 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split('?', 1)[0]
         if path == '/api/data':
             target = DATA
-        elif path.startswith('/api/json/'):
-            name = os.path.basename(unquote(path[len('/api/json/'):]))
-            if not name.lower().endswith('.json') or name in ('', '.', '..'):
-                return self._send(400)
-            if name.casefold() in PROTECTED_JSON:
-                return self._send(403, b'Archivo de solo lectura')
-            return self._send(404)
+            kind = 'teams'
+        elif path == '/api/players':
+            target = PLAYERS
+            kind = 'players'
         else:
             return self._send(404)
         if not self._origin_ok():
@@ -155,16 +139,45 @@ class Handler(BaseHTTPRequestHandler):
         raw = self.rfile.read(n)
         try:
             obj = json.loads(raw.decode('utf-8'))
-            teams = obj.get('teams') if isinstance(obj, dict) else obj
-            if not isinstance(teams, list):
-                raise ValueError
+            if kind == 'teams':
+                teams = obj.get('teams') if isinstance(obj, dict) else obj
+                if not isinstance(teams, list):
+                    raise ValueError
+            else:
+                catalog = obj.get('players') if isinstance(obj, dict) else None
+                if not isinstance(obj, dict) or obj.get('version') != 1 or not isinstance(catalog, list):
+                    raise ValueError
+                seen_ids, seen_names = set(), {}
+                for player in catalog:
+                    if not isinstance(player, dict):
+                        raise ValueError
+                    player_id = player.get('id')
+                    name = player.get('name')
+                    aliases = player.get('aliases', [])
+                    if (not isinstance(player_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,40}', player_id)
+                            or player_id in seen_ids or not isinstance(name, str) or not name.strip()
+                            or len(name) > 40 or not isinstance(aliases, list)):
+                        raise ValueError
+                    seen_ids.add(player_id)
+                    for candidate in [name] + aliases:
+                        if not isinstance(candidate, str) or not candidate.strip() or len(candidate) > 40:
+                            raise ValueError
+                        key = ''.join(
+                            char for char in unicodedata.normalize('NFD', candidate.strip().lower())
+                            if not unicodedata.category(char).startswith('M')
+                        )
+                        if not key:
+                            raise ValueError
+                        if key in seen_names and seen_names[key] != player_id:
+                            raise ValueError
+                        seen_names[key] = player_id
         except Exception:
             return self._send(400, b'JSON no valido')
-        if any(
+        if kind == 'teams' and any(
             isinstance(team, dict)
             and isinstance(team.get('slots'), list)
             and any(
-                isinstance(slot, dict) and str(slot.get('n') or '').strip()
+                isinstance(slot, dict) and str(slot.get('playerId') or slot.get('n') or '').strip()
                 for slot in team['slots'][MAX_SLOTS:]
             )
             for team in teams

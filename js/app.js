@@ -1,9 +1,10 @@
 (function () {
   var STATUS = [
-    ['confirmado', 'Confirmado'], ['muy', 'Muy probable'], ['probable', 'Probable'],
-    ['poco', 'Poco probable'], ['nohay', 'No hay info'], ['fuera', 'Se queda fuera'], ['rumor', 'Rumor']
+    ['confirmado', 'Confirmado'], ['muy', 'Muy probable'], ['poco', 'Poco probable'],
+    ['nohay', 'No hay info'], ['rumor', 'Rumor']
   ];
   var DEFAULT_S = 'nohay';
+  var DEFAULT_NEW_PLAYER_STATUS = 'rumor';
   var SKEYS = STATUS.map(function (s) { return s[0]; });
   var LABEL = {};
   STATUS.forEach(function (s) { LABEL[s[0]] = s[1]; });
@@ -18,15 +19,87 @@
 
   var MAX_SLOTS = 9;
   var DATA_FILE_NAME = 'mercato.json';
+  var PLAYER_FILE_NAME = 'players.json';
 
   var teams = [], historicalTeams = [], historicalState = 'loading', historicalError = '';
-  var q = '', sf = '', logoTarget = null, hlKey = '';
+  var playerState = 'loading', playerError = '', playerSaveError = '', playerDirty = false, pickerBusy = false;
+  var players = Object.create(null), playerNameIds = Object.create(null), pickerTarget = null;
+  var playerSaving = Promise.resolve();
+  var generatedPlayerId = 0;
+  var q = '', sf = '', logoTarget = null, hlKey = '', searchActiveIndex = -1;
   var dirty = false;
   var saveTimer = null, saving = Promise.resolve(), retryTimer = null, toastTimer = null;
   var saveState = 'loading', saveMessage = '';
 
   function $(id) { return document.getElementById(id); }
   function norm(s) { return String(s || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+  function playerName(id) { return players[id] ? players[id].name : ''; }
+  function addPlayerAlias(player, name) {
+    name = String(name || '').trim().slice(0, 40);
+    var key = norm(name);
+    if (!key || key === norm(player.name) || (playerNameIds[key] && playerNameIds[key] !== player.id)) return false;
+    if (player.aliases.some(function (alias) { return norm(alias) === key; })) return false;
+    player.aliases.push(name);
+    playerNameIds[key] = player.id;
+    return true;
+  }
+  function newPlayerId() {
+    var id;
+    do {
+      generatedPlayerId++;
+      id = 'p' + Date.now().toString(36) + generatedPlayerId.toString(36);
+    } while (players[id]);
+    return id;
+  }
+  function registerPlayer(record, fromCatalog) {
+    record = record || {};
+    var name = String(record.name || '').trim().slice(0, 40);
+    if (!name) throw new Error('player-name');
+    var requestedId = /^[A-Za-z0-9_-]{1,40}$/.test(String(record.id || '')) ? String(record.id) : '';
+    if (fromCatalog && !requestedId) throw new Error('player-id');
+    var id = requestedId && players[requestedId] ? requestedId : '';
+    var names = [name].concat(Array.isArray(record.aliases) ? record.aliases : []);
+    if (!id) {
+      names.some(function (candidate) {
+        id = playerNameIds[norm(candidate)] || '';
+        return !!id;
+      });
+    }
+    if (fromCatalog && id && id !== requestedId) throw new Error('player-identity-conflict');
+    if (!id) id = requestedId || newPlayerId();
+    if (fromCatalog && players[id]) throw new Error('player-id-conflict');
+    if (!players[id]) {
+      players[id] = { id: id, name: name, aliases: [] };
+      if (!fromCatalog) playerDirty = true;
+    }
+    names.forEach(function (candidate) {
+      candidate = String(candidate || '').trim().slice(0, 40);
+      var key = norm(candidate);
+      if (!key) return;
+      if (playerNameIds[key] && playerNameIds[key] !== id) {
+        if (fromCatalog) throw new Error('player-identity-conflict');
+        return;
+      }
+      if (key !== norm(players[id].name) && addPlayerAlias(players[id], candidate) && !fromCatalog) playerDirty = true;
+      playerNameIds[key] = id;
+    });
+    return id;
+  }
+  function renamePlayer(id, name) {
+    var player = players[id], key = norm(name), matchedId = playerNameIds[key];
+    if (!player) return registerPlayer({ name: name });
+    if (matchedId && matchedId !== id) return matchedId;
+    addPlayerAlias(player, player.name);
+    name = String(name || '').trim().slice(0, 40);
+    if (player.name !== name) playerDirty = true;
+    player.name = name;
+    playerNameIds[key] = id;
+    return id;
+  }
+  function playerForName(name) {
+    var key = norm(name), id = playerNameIds[key];
+    return id || registerPlayer({ name: name });
+  }
   function cleanStatus(status) {
     if (status === 'fichado') return 'confirmado';
     return SKEYS.indexOf(status) >= 0 ? status : DEFAULT_S;
@@ -70,8 +143,8 @@
   }
 
   /* ---------- datos: limpieza y formato del JSON ---------- */
-  function cleanTeams(list) {
-    var seen = {};
+  function cleanTeams(list, playerIdMap) {
+    var seen = Object.create(null);
     var out = (Array.isArray(list) ? list : []).map(function (x, idx) {
       x = x || {};
       var id = /^[A-Za-z0-9_-]{1,40}$/.test(String(x.id || '')) ? String(x.id) : 't' + Date.now().toString(36) + idx;
@@ -89,14 +162,19 @@
         coach: coach,
         coachStatus: cst,
         slots: Array.isArray(x.slots) ? x.slots.slice(0, 16).map(function (s) {
-          var nm = String((s && s.n) || '').slice(0, 40), st = String((s && s.s) || '');
-          if (!nm.trim()) st = ''; else st = cleanStatus(st);   // antes existía "Sin estado": ahora es "No hay info"
-          return { n: nm, s: st };
+          var nm = String((s && s.n) || '').slice(0, 40).trim();
+          var rawPlayerId = String((s && s.playerId) || '');
+          var playerId = rawPlayerId ? (playerIdMap[rawPlayerId] || (players[rawPlayerId] ? rawPlayerId : '')) : '';
+          if (rawPlayerId && !playerId) throw new Error('player-reference');
+          if (!playerId && nm) playerId = registerPlayer({ name: nm });
+          var st = String((s && s.s) || '');
+          if (!playerId) st = ''; else st = cleanStatus(st);   // antes existía "Sin estado": ahora es "No hay info"
+          return { playerId: playerId, s: st };
         }) : []
       };
     });
     out.forEach(function (t) {
-      while (t.slots.length > MAX_SLOTS && !t.slots[t.slots.length - 1].n.trim()) t.slots.pop();
+      while (t.slots.length > MAX_SLOTS && !t.slots[t.slots.length - 1].playerId) t.slots.pop();
     });
     out.sort(function (a, b) { return a.order - b.order; });
     return out;
@@ -105,19 +183,89 @@
     var o = JSON.parse(text);
     var list = Array.isArray(o) ? o : (o && o.teams);
     if (!Array.isArray(list)) throw new Error('formato');
+    var playerIdMap = Object.create(null);
+    if (o && !Array.isArray(o) && Array.isArray(o.players)) {
+      o.players.forEach(function (player) {
+        if (!player || !player.id) throw new Error('player-name');
+        playerIdMap[player.id] = registerPlayer(player);
+      });
+    }
     if (!allowMoreThanMaxSlots && list.some(function (team) {
       return team && Array.isArray(team.slots) && team.slots.slice(MAX_SLOTS).some(function (slot) {
-        return String((slot && slot.n) || '').trim();
+        return String((slot && (slot.playerId || slot.n)) || '').trim();
       });
     })) throw new Error('max-slots');
-    return cleanTeams(list);
+    return cleanTeams(list, playerIdMap);
   }
   function dataErrorMessage(error, fallback) {
-    return error && error.message === 'max-slots'
-      ? 'Cada equipo puede tener como máximo 9 cupos.'
-      : fallback;
+    var message = error && typeof error.message === 'string' ? error.message : '';
+    if (message === 'max-slots') return 'Cada equipo puede tener como máximo 9 cupos.';
+    if (message === 'player-reference') return 'El JSON contiene un cupo que referencia a un jugador inexistente.';
+    if (message === 'player-name' || message === 'player-id') return 'El JSON contiene un jugador sin nombre o sin ID.';
+    if (message.indexOf('player-') === 0) return 'El catálogo de jugadores contiene IDs o nombres duplicados.';
+    return fallback;
   }
-  function serialize() { return JSON.stringify({ version: 1, teams: teams }, null, 2); }
+  function serialize() { return JSON.stringify({ version: 3, teams: teams }, null, 2); }
+  function serializePlayers() {
+    var list = Object.keys(players).map(function (id) { return players[id]; });
+    list.sort(function (a, b) { return a.id.localeCompare(b.id); });
+    return JSON.stringify({ version: 1, players: list }, null, 2);
+  }
+  function serializeExport() {
+    return JSON.stringify({
+      version: 3,
+      players: Object.keys(players).map(function (id) { return players[id]; }),
+      teams: teams
+    }, null, 2);
+  }
+  function loadPlayers() {
+    return fetch('api/players', { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.text();
+    }).then(function (text) {
+      var catalog = JSON.parse(text);
+      if (!catalog || catalog.version !== 1 || !Array.isArray(catalog.players)) throw new Error('formato');
+      var previousPlayers = players, previousNames = playerNameIds;
+      players = Object.create(null);
+      playerNameIds = Object.create(null);
+      try {
+        catalog.players.forEach(function (player) { registerPlayer(player, true); });
+      } catch (e) {
+        players = previousPlayers;
+        playerNameIds = previousNames;
+        throw e;
+      }
+      playerState = 'ready';
+      refreshOpenPlayerPicker();
+    });
+  }
+  function writePlayers() {
+    if (!playerDirty) return playerSaving;
+    var snapshot = serializePlayers();
+    playerSaveError = '';
+    updateSaveUI();
+    playerSaving = playerSaving.then(function () {
+      return fetch('api/players', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: snapshot
+      }).then(function (r) {
+        if (!r.ok) throw new Error('http ' + r.status);
+      });
+    }).then(function () {
+      if (serializePlayers() === snapshot) playerDirty = false;
+      playerSaveError = '';
+      updateSaveUI();
+      return true;
+    }, function () {
+      var first = !playerSaveError;
+      playerSaveError = 'No se pudo guardar en ' + PLAYER_FILE_NAME + '.';
+      updateSaveUI();
+      if (first) toast(playerSaveError);
+      return false;
+    });
+    return playerSaving;
+  }
 
   function setSaveState(state, message) {
     saveState = state;
@@ -126,9 +274,12 @@
   }
 
   function updateSaveUI() {
-    var k = saveState === 'error' ? 'err' : saveState === 'saved' ? 'ok' : 'warn';
-    var t = saveMessage || (dirty ? 'Guardando en ' + DATA_FILE_NAME + '…' : 'Guardado automáticamente en ' + DATA_FILE_NAME);
-    if (saveState === 'loading') t = 'Cargando ' + DATA_FILE_NAME + '…';
+    var k = saveState === 'error' || playerSaveError ? 'err' :
+      (dirty || playerDirty || saveState === 'loading') ? 'warn' : saveState === 'saved' ? 'ok' : 'warn';
+    var t = playerSaveError || saveMessage ||
+      (playerDirty ? 'Guardando en ' + PLAYER_FILE_NAME + '…' :
+        dirty ? 'Guardando en ' + DATA_FILE_NAME + '…' : 'Guardado automáticamente en ' + DATA_FILE_NAME);
+    if (saveState === 'loading' && !playerDirty && !playerSaveError) t = 'Cargando ' + DATA_FILE_NAME + '…';
     $('savestate').setAttribute('data-k', k);
     $('savetext').textContent = t;
   }
@@ -173,7 +324,9 @@
   function takeRemote(remote) {
     teams = remote;
     dirty = false;
+    if (playerDirty) writePlayers();
     render();
+    refreshOpenPlayerPicker();
     refreshLogoAccents();
     setSaveState('saved');
   }
@@ -181,7 +334,7 @@
   function syncWithServerText(text) {
     var remote;
     if (text.trim()) {
-      try { remote = parseData(text); }
+      try { remote = parseData(text, false); }
       catch (e) { setSaveState('error', dataErrorMessage(e, 'El mercato.json del servidor no es un JSON válido.')); return; }
     } else {
       remote = null;
@@ -212,16 +365,19 @@
     }).then(function (text) {
       historicalTeams = parseData(text, true);
       historicalState = 'ready';
+      if (playerDirty) writePlayers();
       render();
+      refreshOpenPlayerPicker();
     }).catch(function (e) {
       historicalState = 'error';
       historicalError = e && e.message ? e.message : 'error desconocido';
       render();
+      refreshOpenPlayerPicker();
     });
   }
 
   function exportJson() {
-    var blob = new Blob([serialize()], { type: 'application/json' });
+    var blob = new Blob([serializeExport()], { type: 'application/json' });
     var url = URL.createObjectURL(blob);
     var a = el('a', { href: url, download: 'mercato.json' });
     document.body.append(a);
@@ -232,15 +388,41 @@
   function importJson(file) {
     if (!file) return;
     file.text().then(function (text) {
+      var previousPlayers = players, previousNames = playerNameIds, previousDirty = playerDirty;
+      players = Object.create(null);
+      Object.keys(previousPlayers).forEach(function (id) {
+        var player = previousPlayers[id];
+        players[id] = { id: player.id, name: player.name, aliases: player.aliases.slice() };
+      });
+      playerNameIds = Object.assign(Object.create(null), previousNames);
       var list;
-      try { list = parseData(text); }
-      catch (e) { toast(dataErrorMessage(e, 'Ese archivo no es un JSON de mercato válido.')); return; }
-      if (!window.confirm('Se reemplazarán los equipos actuales por los de ' + file.name + ' y se guardarán en ' + DATA_FILE_NAME + '. ¿Continuar?')) return;
-      teams = list;
-      render();
-      scheduleSave();
-      refreshLogoAccents();
-      toast('Datos importados. Se guardarán en ' + DATA_FILE_NAME + '.');
+      try { list = parseData(text, false); }
+      catch (e) {
+        players = previousPlayers;
+        playerNameIds = previousNames;
+        playerDirty = previousDirty;
+        toast(dataErrorMessage(e, 'Ese archivo no es un JSON de mercato válido.'));
+        return;
+      }
+      if (!window.confirm('Se reemplazarán los equipos actuales por los de ' + file.name + ' y se guardarán en ' + DATA_FILE_NAME + '. ¿Continuar?')) {
+        players = previousPlayers;
+        playerNameIds = previousNames;
+        playerDirty = previousDirty;
+        return;
+      }
+      function applyImport() {
+        teams = list;
+        render();
+        scheduleSave();
+        refreshLogoAccents();
+        toast('Datos importados. Se guardarán en ' + DATA_FILE_NAME + '.');
+      }
+      if (playerDirty) {
+        writePlayers().then(function (saved) {
+          if (saved) applyImport();
+          else toast('No se importaron los equipos porque no se pudo guardar ' + PLAYER_FILE_NAME + '.');
+        });
+      } else applyImport();
     });
   }
 
@@ -253,7 +435,7 @@
     var old = historicalTeams.find(function (x) { return x.id === id; });
     if (!old) return null;
     var slots = [];
-    for (var i = 0; i < MAX_SLOTS; i++) slots.push({ n: '', s: '' });
+    for (var i = 0; i < MAX_SLOTS; i++) slots.push({ playerId: '', s: '' });
     return {
       id: old.id, name: old.name, order: old.order, accent: old.accent,
       logo: old.logo, coach: '', coachStatus: '', slots: slots
@@ -270,12 +452,149 @@
   }
   function setName(id, i, v) {
     var t = teams.find(function (x) { return x.id === id; });
-    if ((!t && !v) || (t && (!t.slots[i] || t.slots[i].n === v))) { render(); return; }
+    v = String(v || '').trim().slice(0, 40);
+    var oldPlayerId = t && t.slots[i] ? t.slots[i].playerId : '';
+    if ((!t && !v) || (t && (!t.slots[i] || playerName(oldPlayerId) === v))) { render(); return; }
     mutate(id, function (x) {
-      x.slots[i].n = v;
-      if (!v) x.slots[i].s = '';
-      else if (!x.slots[i].s) x.slots[i].s = DEFAULT_S;
+      if (!v) {
+        x.slots[i].playerId = '';
+        x.slots[i].s = '';
+      } else {
+        var oldId = x.slots[i].playerId;
+        var matchingId = playerNameIds[norm(v)];
+        if (oldId && norm(playerName(oldId)) === norm(v)) x.slots[i].playerId = renamePlayer(oldId, v);
+        else if (matchingId) x.slots[i].playerId = matchingId;
+        else if (oldId) x.slots[i].playerId = renamePlayer(oldId, v);
+        else x.slots[i].playerId = playerForName(v);
+        if (!x.slots[i].s) x.slots[i].s = DEFAULT_NEW_PLAYER_STATUS;
+      }
     });
+    if (playerDirty) writePlayers();
+  }
+  function refreshOpenPlayerPicker() {
+    renderSearchSuggestions();
+    var picker = $('player-picker');
+    if (picker && picker.open) renderPlayerPicker();
+  }
+  function matchingPlayers(query) {
+    var key = norm(query);
+    return Object.keys(players).map(function (id) { return players[id]; }).filter(function (player) {
+      return [player.name].concat(player.aliases || []).some(function (name) { return norm(name).indexOf(key) >= 0; });
+    }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+  }
+  function closeSearchSuggestions() {
+    var input = $('q'), results = $('search-results');
+    results.hidden = true;
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+    searchActiveIndex = -1;
+  }
+  function renderSearchSuggestions() {
+    var input = $('q'), results = $('search-results'), query = norm(input.value);
+    results.textContent = '';
+    searchActiveIndex = -1;
+    input.removeAttribute('aria-activedescendant');
+    if (!query) { closeSearchSuggestions(); return; }
+    if (playerState === 'loading') {
+      results.append(el('li', { class: 'search-empty', role: 'presentation' }, 'Cargando jugadores…'));
+    } else if (playerState === 'error') {
+      results.append(el('li', { class: 'search-empty', role: 'presentation' }, 'No se pudo cargar el catálogo de jugadores.'));
+    } else {
+      var matches = matchingPlayers(query);
+      if (!matches.length) {
+        results.append(el('li', { class: 'search-empty', role: 'presentation' }, 'No hay jugadores que coincidan.'));
+      } else {
+        matches.slice(0, 8).forEach(function (player) {
+          results.append(el('li', {
+            role: 'option', id: 'search-option-' + player.id, 'aria-selected': 'false', 'data-player-id': player.id,
+            onmousedown: function (ev) { ev.preventDefault(); },
+            onclick: function () { selectSearchPlayer(player.id); }
+          }, player.name));
+        });
+        if (matches.length > 8) results.append(el('li', { class: 'search-empty', role: 'presentation' }, 'Escribe más para acotar la búsqueda.'));
+      }
+    }
+    results.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+  }
+  function selectSearchPlayer(playerId) {
+    var player = players[playerId];
+    if (!player) return;
+    $('q').value = player.name;
+    q = player.name;
+    closeSearchSuggestions();
+    applyFilters();
+  }
+  function moveSearchSelection(step) {
+    var options = $('search-results').querySelectorAll('[role="option"]');
+    if (!options.length) return false;
+    if (searchActiveIndex < 0) searchActiveIndex = step > 0 ? 0 : options.length - 1;
+    else searchActiveIndex = (searchActiveIndex + step + options.length) % options.length;
+    options.forEach(function (option, i) { option.setAttribute('aria-selected', String(i === searchActiveIndex)); });
+    $('q').setAttribute('aria-activedescendant', options[searchActiveIndex].id);
+    return true;
+  }
+  function renderPlayerPicker() {
+    var input = $('player-search'), results = $('player-results'), status = $('player-picker-status');
+    var matches = matchingPlayers(input.value);
+    results.textContent = '';
+    matches.forEach(function (player) {
+      results.append(el('li', null, el('button', {
+        type: 'button',
+        onclick: function () { assignPlayerToSlot(player.id); }
+      }, player.name)));
+    });
+    status.classList.toggle('error', !!playerSaveError || playerState === 'error');
+    if (playerSaveError) {
+      status.textContent = playerSaveError + ' Puedes volver a intentarlo.';
+    } else if (playerState === 'error') {
+      status.textContent = 'No se pudo cargar ' + PLAYER_FILE_NAME + ' (' + playerError + ').';
+    } else if (playerState === 'loading') {
+      status.textContent = matches.length + ' jugadores disponibles · cargando ' + PLAYER_FILE_NAME + '…';
+    } else {
+      status.textContent = matches.length
+        ? matches.length + (matches.length === 1 ? ' jugador encontrado' : ' jugadores encontrados')
+        : 'No hay jugadores que coincidan.';
+    }
+    var create = $('player-create'), name = input.value.trim().slice(0, 40);
+    create.hidden = !name || !!playerNameIds[norm(name)] || playerState !== 'ready';
+    create.textContent = name ? 'Crear «' + name + '» y añadirlo' : '';
+    create.disabled = pickerBusy || playerState !== 'ready';
+    results.querySelectorAll('button').forEach(function (button) { button.disabled = pickerBusy || playerState !== 'ready'; });
+  }
+  function openPlayerPicker(teamId, slotIndex) {
+    pickerTarget = { teamId: teamId, slotIndex: slotIndex };
+    $('player-search').value = '';
+    renderPlayerPicker();
+    $('player-picker').showModal();
+    $('player-search').focus();
+  }
+  function assignPlayerToSlot(playerId) {
+    if (!pickerTarget || !players[playerId]) return;
+    var target = pickerTarget;
+    function assign() {
+      if (pickerTarget !== target) return;
+      pickerTarget = null;
+      $('player-picker').close();
+      mutate(target.teamId, function (team) {
+        team.slots[target.slotIndex].playerId = playerId;
+        if (!team.slots[target.slotIndex].s) team.slots[target.slotIndex].s = DEFAULT_NEW_PLAYER_STATUS;
+      });
+    }
+    if (playerDirty) {
+      pickerBusy = true;
+      renderPlayerPicker();
+      writePlayers().then(function (saved) {
+        pickerBusy = false;
+        if (saved) assign();
+        if (!saved || ($('player-picker') && $('player-picker').open)) renderPlayerPicker();
+      });
+    } else assign();
+  }
+  function createPlayerFromPicker() {
+    var name = $('player-search').value.trim().slice(0, 40);
+    if (!name) return;
+    assignPlayerToSlot(playerForName(name));
   }
   function setCoach(id, v) {
     if (!teams.some(function (x) { return x.id === id; }) && !v) { render(); return; }
@@ -295,7 +614,7 @@
     var id = 't' + Date.now().toString(36);
     var order = teams.reduce(function (m, t) { return Math.max(m, t.order); }, 0) + 1;
     var slots = [];
-    for (var i = 0; i < 8; i++) slots.push({ n: '', s: '' });
+    for (var i = 0; i < 8; i++) slots.push({ playerId: '', s: '' });
     teams.push({ id: id, name: 'NUEVO', order: order, accent: ACCENTS[teams.length % ACCENTS.length], logo: '', coach: '', coachStatus: '', slots: slots });
     render();
     scheduleSave();
@@ -422,7 +741,7 @@
         t.logo = result.dataUrl;
         if (result.accent) t.accent = result.accent;
       });
-    }).catch(function () { toast('No se pudo leer esa imagen. Prueba con un PNG o JPG.'); });
+    }).catch(function () { toast('No se pudo leer esa imagen. Prueba con PNG, JPG, WEBP, GIF o SVG.'); });
   }
 
   function editText(btn, initial, max, commit) {
@@ -446,32 +765,41 @@
   /* ---------- pintado ---------- */
   function monogram(name) { return String(name).replace(/[^A-Za-z0-9ÁÉÍÓÚÑáéíóúñ]/g, '').slice(0, 2) || '?'; }
 
-  function roleTag(i) {
+  function roleTag(i, showSub) {
     if (i < ROLES.length) {
       var role = ROLES[i];
       return el('span', { class: 'role-tag', title: role[0] },
         el('img', { class: 'role-icon', src: 'media/roles/' + role[1], alt: role[0] }));
     }
-    return el('span', { class: 'role-tag sub', title: 'Suplente' }, 'SUB');
+    return el('span', { class: 'role-tag sub', title: showSub ? 'Suplente' : '' }, showSub ? 'SUB' : '');
   }
 
   function row(t, i, names, editable) {
-    var s = t.slots[i], name = s.n.trim();
-    var st = name ? (SKEYS.indexOf(s.s) >= 0 ? s.s : DEFAULT_S) : '';
+    var s = t.slots[i], name = playerName(s.playerId).trim();
+    var st = s.playerId ? (SKEYS.indexOf(s.s) >= 0 ? s.s : DEFAULT_S) : '';
     var k = norm(name);
     var attrs = { class: 'row' + (name ? '' : ' empty') + (editable ? '' : ' history-row') };
-    if (editable) { attrs['data-k'] = k; attrs['data-s'] = st; }
+    attrs['data-player-id'] = s.playerId;
+    attrs['data-k'] = k;
+    if (editable) {
+      attrs['data-s'] = st;
+    }
     var li = el('li', attrs);
-    li.append(roleTag(i));
+    li.append(roleTag(i, editable || !!name));
     if (editable) {
       li.append(el('button', {
-        class: 'pname', type: 'button', title: 'Editar jugador',
-        onclick: function (ev) { editText(ev.currentTarget, name, 24, function (v) { setName(t.id, i, v); }); }
-      }, name || 'Libre'));
+        class: 'pname', type: 'button',
+        title: name ? 'Editar el nombre del jugador en todas sus apariciones' : 'Buscar o crear jugador',
+        'aria-label': name || 'Buscar o crear jugador',
+        onclick: function (ev) {
+          if (!name) { openPlayerPicker(t.id, i); return; }
+          editText(ev.currentTarget, name, 24, function (v) { setName(t.id, i, v); });
+        }
+      }, name));
     } else {
-      li.append(el('span', { class: 'pname' }, name || 'Libre'));
+      li.append(el('span', { class: 'pname' }, name));
     }
-    if (editable && name && names[k] > 1) li.append(el('span', { class: 'dupe', title: 'Aparece ' + names[k] + ' veces en el mercato' }, '×' + names[k]));
+    if (editable && name && names[s.playerId] > 1) li.append(el('span', { class: 'dupe', title: 'Aparece ' + names[s.playerId] + ' veces en el mercato' }, '×' + names[s.playerId]));
     if (editable && name) {
       var sel = el('select', {
         'aria-label': 'Estado de ' + name,
@@ -495,7 +823,7 @@
     if (editable && t.slots.length < MAX_SLOTS) {
       section.append(el('button', {
         class: 'addslot', type: 'button',
-        onclick: function () { mutate(t.id, function (x) { x.slots.push({ n: '', s: '' }); }); }
+        onclick: function () { mutate(t.id, function (x) { x.slots.push({ playerId: '', s: '' }); }); }
       }, '+ Añadir cupo'));
     }
     return section;
@@ -510,7 +838,7 @@
     var logo = el('button', {
       class: 'logo' + (t.logo ? '' : ' nologo'), type: 'button', title: 'Subir logo', 'aria-label': 'Subir logo de ' + t.name,
       onclick: function () { logoTarget = t.id; $('file').value = ''; $('file').click(); }
-    }, mono, img, el('span', { class: 'up' }, icon(ICON_UP, 10)));
+    }, img, mono, el('span', { class: 'up' }, icon(ICON_UP, 10)));
 
     var del = el('button', {
       class: 'del', type: 'button', title: 'Borrar equipo', 'aria-label': 'Borrar equipo ' + t.name,
@@ -592,22 +920,21 @@
   }
 
   function render() {
-    var cards = cardTeams(), counts = {}, names = {}, players = 0, done = 0;
+    var cards = cardTeams(), counts = {}, names = Object.create(null), playerCount = 0, done = 0;
     SKEYS.forEach(function (k) { counts[k] = 0; });
     teams.forEach(function (t) {
       t.slots.forEach(function (s) {
-        var n = s.n.trim();
+        var n = playerName(s.playerId).trim();
         if (!n) return;
-        players++;
+        playerCount++;
         var st = SKEYS.indexOf(s.s) >= 0 ? s.s : DEFAULT_S;
         counts[st]++;
         if (st === 'confirmado') done++;
-        var k = norm(n);
-        names[k] = (names[k] || 0) + 1;
+        names[s.playerId] = (names[s.playerId] || 0) + 1;
       });
     });
 
-    $('stats').textContent = (historicalState === 'loading' ? teams.length : cards.length) + ' equipos · ' + players + ' jugadores · ' + done + ' confirmados';
+    $('stats').textContent = (historicalState === 'loading' ? teams.length : cards.length) + ' equipos · ' + playerCount + ' jugadores · ' + done + ' confirmados';
 
     var chips = $('chips');
     chips.textContent = '';
@@ -640,35 +967,63 @@
     document.querySelectorAll('.chip').forEach(function (c) { c.setAttribute('aria-pressed', String(c.dataset.s === sf)); });
   }
   function applyFilters() {
-    var nq = norm(q), active = !!nq || !!sf;
-    document.querySelectorAll('.editable-roster .row').forEach(function (r) {
-      var hit = !!r.dataset.k && (!nq || r.dataset.k.indexOf(nq) >= 0) && (!sf || r.dataset.s === sf);
-      r.classList.toggle('hit', active && hit);
-      r.classList.toggle('dim', active && !hit);
+    var nq = norm(q), active = !!nq || !!sf, selectedId = playerNameIds[nq] || '';
+    document.querySelectorAll('.row').forEach(function (r) {
+      var historical = r.classList.contains('history-row');
+      if (historical && !nq) {
+        r.classList.remove('hit', 'dim');
+        return;
+      }
+      var nameMatch = !nq || r.dataset.k.indexOf(nq) >= 0 || (!!selectedId && r.dataset.playerId === selectedId);
+      var statusMatch = historical || !sf || r.dataset.s === sf;
+      var hit = !!r.dataset.playerId && nameMatch && statusMatch;
+      var rowActive = historical ? !!nq : active;
+      r.classList.toggle('hit', rowActive && hit);
+      r.classList.toggle('dim', rowActive && !hit);
     });
     document.querySelectorAll('.card[data-team]').forEach(function (c) {
-      c.classList.toggle('dim', active && !c.querySelector('.editable-roster .row.hit'));
+      c.classList.toggle('dim', active && !c.querySelector('.row.hit'));
     });
   }
-  function highlight(k) {
-    if (k === hlKey) return;
-    hlKey = k;
-    document.querySelectorAll('.editable-roster .row').forEach(function (r) {
-      var on = !!k && r.dataset.k === k && r.querySelector('.dupe') !== null;
+  function highlight(playerId) {
+    if (playerId === hlKey) return;
+    hlKey = playerId;
+    document.querySelectorAll('.row[data-player-id]').forEach(function (r) {
+      var on = !!playerId && r.dataset.playerId === playerId;
       r.classList.toggle('hl', on);
     });
   }
 
   /* ---------- arranque ---------- */
-  $('q').addEventListener('input', function (e) { q = e.target.value; applyFilters(); });
+  $('q').addEventListener('input', function (e) { q = e.target.value; renderSearchSuggestions(); applyFilters(); });
+  $('q').addEventListener('focus', renderSearchSuggestions);
+  $('q').addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if ($('search-results').hidden) renderSearchSuggestions();
+      if (moveSearchSelection(e.key === 'ArrowDown' ? 1 : -1)) e.preventDefault();
+    } else if (e.key === 'Enter' && searchActiveIndex >= 0) {
+      var option = $('search-results').querySelectorAll('[role="option"]')[searchActiveIndex];
+      if (option) { e.preventDefault(); selectSearchPlayer(option.dataset.playerId); }
+    } else if (e.key === 'Escape' && !$('search-results').hidden) {
+      e.preventDefault();
+      closeSearchSuggestions();
+    }
+  });
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('.search')) closeSearchSuggestions();
+  });
   $('file').addEventListener('change', function (e) { handleLogo(e.target.files && e.target.files[0]); });
   $('importfile').addEventListener('change', function (e) { importJson(e.target.files && e.target.files[0]); e.target.value = ''; });
   $('btnexport').addEventListener('click', exportJson);
   $('btnimport').addEventListener('click', chooseImportJson);
+  $('player-search').addEventListener('input', renderPlayerPicker);
+  $('player-create').addEventListener('click', createPlayerFromPicker);
+  $('player-picker-close').addEventListener('click', function () { $('player-picker').close(); });
+  $('player-picker').addEventListener('close', function () { pickerTarget = null; });
   var grid = $('grid');
-  grid.addEventListener('mouseover', function (e) { var r = e.target.closest('.editable-roster .row'); highlight(r ? r.dataset.k : ''); });
+  grid.addEventListener('mouseover', function (e) { var r = e.target.closest('.row[data-player-id]'); highlight(r ? r.dataset.playerId : ''); });
   grid.addEventListener('mouseleave', function () { highlight(''); });
-  grid.addEventListener('focusin', function (e) { var r = e.target.closest('.editable-roster .row'); highlight(r ? r.dataset.k : ''); });
+  grid.addEventListener('focusin', function (e) { var r = e.target.closest('.row[data-player-id]'); highlight(r ? r.dataset.playerId : ''); });
   grid.addEventListener('focusout', function () { highlight(''); });
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'hidden' && saveTimer) { clearTimeout(saveTimer); flush(); }
@@ -677,6 +1032,15 @@
   teams = [];
   render();
   updateSaveUI();
-  loadHistorical();
-  loadServer();
+  loadPlayers().then(function () {
+    loadHistorical();
+    loadServer();
+  }).catch(function (e) {
+    playerState = 'error';
+    playerError = e && e.message ? e.message : 'error desconocido';
+    historicalState = 'error';
+    historicalError = 'No se pudo cargar ' + PLAYER_FILE_NAME + ': ' + playerError;
+    render();
+    setSaveState('error', 'No se pudo leer ' + PLAYER_FILE_NAME + '.');
+  });
 })();

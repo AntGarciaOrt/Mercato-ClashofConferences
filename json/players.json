@@ -1,0 +1,505 @@
+{
+  "version": 1,
+  "players": [
+    {
+      "id": "p0001",
+      "name": "2nic",
+      "aliases": []
+    },
+    {
+      "id": "p0002",
+      "name": "Ace",
+      "aliases": []
+    },
+    {
+      "id": "p0003",
+      "name": "Afergar",
+      "aliases": []
+    },
+    {
+      "id": "p0004",
+      "name": "Afr0aryi",
+      "aliases": []
+    },
+    {
+      "id": "p0005",
+      "name": "Alfons",
+      "aliases": []
+    },
+    {
+      "id": "p0006",
+      "name": "Antonuxx",
+      "aliases": []
+    },
+    {
+      "id": "p0007",
+      "name": "Aosarcangel",
+      "aliases": []
+    },
+    {
+      "id": "p0008",
+      "name": "Arda Güler",
+      "aliases": []
+    },
+    {
+      "id": "p0009",
+      "name": "ASGHARDOM",
+      "aliases": []
+    },
+    {
+      "id": "p0010",
+      "name": "Asher",
+      "aliases": []
+    },
+    {
+      "id": "p0011",
+      "name": "Benson",
+      "aliases": []
+    },
+    {
+      "id": "p0012",
+      "name": "Bostezo",
+      "aliases": []
+    },
+    {
+      "id": "p0013",
+      "name": "ByElJose",
+      "aliases": []
+    },
+    {
+      "id": "p0014",
+      "name": "Canyon",
+      "aliases": []
+    },
+    {
+      "id": "p0015",
+      "name": "Carlitus",
+      "aliases": []
+    },
+    {
+      "id": "p0016",
+      "name": "Caudillo",
+      "aliases": []
+    },
+    {
+      "id": "p0017",
+      "name": "Chencho",
+      "aliases": []
+    },
+    {
+      "id": "p0018",
+      "name": "Cuaknorris",
+      "aliases": []
+    },
+    {
+      "id": "p0019",
+      "name": "Dâmocles",
+      "aliases": []
+    },
+    {
+      "id": "p0020",
+      "name": "Danex",
+      "aliases": []
+    },
+    {
+      "id": "p0021",
+      "name": "Dani",
+      "aliases": []
+    },
+    {
+      "id": "p0022",
+      "name": "Daribu",
+      "aliases": []
+    },
+    {
+      "id": "p0023",
+      "name": "Davidid",
+      "aliases": []
+    },
+    {
+      "id": "p0024",
+      "name": "Davidrotxa",
+      "aliases": []
+    },
+    {
+      "id": "p0025",
+      "name": "Davidsor",
+      "aliases": []
+    },
+    {
+      "id": "p0026",
+      "name": "Disaster",
+      "aliases": []
+    },
+    {
+      "id": "p0027",
+      "name": "EL MENTALISTA",
+      "aliases": []
+    },
+    {
+      "id": "p0028",
+      "name": "El Patica",
+      "aliases": []
+    },
+    {
+      "id": "p0029",
+      "name": "Ena",
+      "aliases": []
+    },
+    {
+      "id": "p0030",
+      "name": "Endor",
+      "aliases": []
+    },
+    {
+      "id": "p0031",
+      "name": "Eüans",
+      "aliases": []
+    },
+    {
+      "id": "p0032",
+      "name": "Ewys",
+      "aliases": []
+    },
+    {
+      "id": "p0033",
+      "name": "Feaar",
+      "aliases": []
+    },
+    {
+      "id": "p0034",
+      "name": "Felommboide",
+      "aliases": []
+    },
+    {
+      "id": "p0035",
+      "name": "Fenrir",
+      "aliases": []
+    },
+    {
+      "id": "p0036",
+      "name": "Fercelta",
+      "aliases": []
+    },
+    {
+      "id": "p0037",
+      "name": "Gaby",
+      "aliases": []
+    },
+    {
+      "id": "p0038",
+      "name": "Garrison",
+      "aliases": []
+    },
+    {
+      "id": "p0039",
+      "name": "GeloRober",
+      "aliases": []
+    },
+    {
+      "id": "p0040",
+      "name": "Geraard",
+      "aliases": []
+    },
+    {
+      "id": "p0041",
+      "name": "Gerinho",
+      "aliases": []
+    },
+    {
+      "id": "p0042",
+      "name": "Gold",
+      "aliases": []
+    },
+    {
+      "id": "p0043",
+      "name": "Gonzalo",
+      "aliases": []
+    },
+    {
+      "id": "p0044",
+      "name": "Gsus",
+      "aliases": []
+    },
+    {
+      "id": "p0045",
+      "name": "Gymperial",
+      "aliases": []
+    },
+    {
+      "id": "p0046",
+      "name": "HieloSeco",
+      "aliases": []
+    },
+    {
+      "id": "p0047",
+      "name": "Holcen",
+      "aliases": []
+    },
+    {
+      "id": "p0048",
+      "name": "Hugo",
+      "aliases": []
+    },
+    {
+      "id": "p0049",
+      "name": "Ikeer ab",
+      "aliases": []
+    },
+    {
+      "id": "p0050",
+      "name": "Ikerdiaz",
+      "aliases": []
+    },
+    {
+      "id": "p0051",
+      "name": "Ivan",
+      "aliases": []
+    },
+    {
+      "id": "p0052",
+      "name": "Javierovick9",
+      "aliases": []
+    },
+    {
+      "id": "p0053",
+      "name": "JGUV",
+      "aliases": []
+    },
+    {
+      "id": "p0054",
+      "name": "Joel",
+      "aliases": []
+    },
+    {
+      "id": "p0055",
+      "name": "Joniduby",
+      "aliases": []
+    },
+    {
+      "id": "p0056",
+      "name": "JorGamer",
+      "aliases": []
+    },
+    {
+      "id": "p0057",
+      "name": "Josephpyun",
+      "aliases": []
+    },
+    {
+      "id": "p0058",
+      "name": "JSG5",
+      "aliases": []
+    },
+    {
+      "id": "p0059",
+      "name": "Julychan",
+      "aliases": []
+    },
+    {
+      "id": "p0060",
+      "name": "Kalista FeetPic",
+      "aliases": []
+    },
+    {
+      "id": "p0061",
+      "name": "Kelsier",
+      "aliases": []
+    },
+    {
+      "id": "p0062",
+      "name": "Kento",
+      "aliases": []
+    },
+    {
+      "id": "p0063",
+      "name": "Kubalitro",
+      "aliases": []
+    },
+    {
+      "id": "p0064",
+      "name": "Kurai tenshi",
+      "aliases": []
+    },
+    {
+      "id": "p0065",
+      "name": "Larsa",
+      "aliases": []
+    },
+    {
+      "id": "p0066",
+      "name": "MädCøw",
+      "aliases": []
+    },
+    {
+      "id": "p0067",
+      "name": "Makadown",
+      "aliases": []
+    },
+    {
+      "id": "p0068",
+      "name": "MaNiATiCKk",
+      "aliases": []
+    },
+    {
+      "id": "p0069",
+      "name": "Matu",
+      "aliases": []
+    },
+    {
+      "id": "p0070",
+      "name": "MCpolloconjamón",
+      "aliases": []
+    },
+    {
+      "id": "p0071",
+      "name": "Meles",
+      "aliases": []
+    },
+    {
+      "id": "p0072",
+      "name": "Memeefe",
+      "aliases": []
+    },
+    {
+      "id": "p0073",
+      "name": "MiniMarch",
+      "aliases": []
+    },
+    {
+      "id": "p0074",
+      "name": "Monchito",
+      "aliases": []
+    },
+    {
+      "id": "p0075",
+      "name": "MonsieurPiña",
+      "aliases": []
+    },
+    {
+      "id": "p0076",
+      "name": "Motachin",
+      "aliases": []
+    },
+    {
+      "id": "p0077",
+      "name": "Mutombo",
+      "aliases": []
+    },
+    {
+      "id": "p0078",
+      "name": "Neyron",
+      "aliases": []
+    },
+    {
+      "id": "p0079",
+      "name": "Ninym",
+      "aliases": []
+    },
+    {
+      "id": "p0080",
+      "name": "Pachoche",
+      "aliases": []
+    },
+    {
+      "id": "p0081",
+      "name": "Perezoso",
+      "aliases": []
+    },
+    {
+      "id": "p0082",
+      "name": "Perry",
+      "aliases": []
+    },
+    {
+      "id": "p0083",
+      "name": "PotiKUN",
+      "aliases": []
+    },
+    {
+      "id": "p0084",
+      "name": "Pyrata",
+      "aliases": []
+    },
+    {
+      "id": "p0085",
+      "name": "Ragnar",
+      "aliases": []
+    },
+    {
+      "id": "p0086",
+      "name": "Rasanka",
+      "aliases": []
+    },
+    {
+      "id": "p0087",
+      "name": "Ron Adicctツ",
+      "aliases": []
+    },
+    {
+      "id": "p0088",
+      "name": "Rotxia",
+      "aliases": []
+    },
+    {
+      "id": "p0089",
+      "name": "Sagiri",
+      "aliases": []
+    },
+    {
+      "id": "p0090",
+      "name": "Sencillo",
+      "aliases": []
+    },
+    {
+      "id": "p0091",
+      "name": "SquishyCorn",
+      "aliases": []
+    },
+    {
+      "id": "p0092",
+      "name": "Thorfinn",
+      "aliases": []
+    },
+    {
+      "id": "p0093",
+      "name": "Toji",
+      "aliases": []
+    },
+    {
+      "id": "p0094",
+      "name": "Trillo",
+      "aliases": []
+    },
+    {
+      "id": "p0095",
+      "name": "Trully",
+      "aliases": []
+    },
+    {
+      "id": "p0096",
+      "name": "Tudela",
+      "aliases": []
+    },
+    {
+      "id": "p0097",
+      "name": "Umbeon",
+      "aliases": []
+    },
+    {
+      "id": "p0098",
+      "name": "UnaHumanaMás",
+      "aliases": []
+    },
+    {
+      "id": "p0099",
+      "name": "xRoxas",
+      "aliases": []
+    },
+    {
+      "id": "p0100",
+      "name": "Zorkak",
+      "aliases": []
+    }
+  ]
+}
